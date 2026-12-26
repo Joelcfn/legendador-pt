@@ -1,0 +1,29 @@
+# Segredos e configuração local — nunca publicar
+.env
+*.env
+*api_keys*
+*gemini_api_key*
+config.json
+*.pem
+*.key
+
+# Saídas e temporários
+scripts/saida/
+saida/
+__pycache__/
+*.pyc
+*.pyo
+*.wav
+*.mp3
+*.mp4
+*.mkv
+*.mov
+*.ass
+*.vtt
+*.log
+*.json.tmp
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini

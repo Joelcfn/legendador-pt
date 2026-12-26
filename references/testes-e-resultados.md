@@ -1,0 +1,74 @@
+# Testes e resultados reais
+
+Ambiente: Windows 11, Python 3.14.2, `faster-whisper 1.2.1` (CPU `int8`, 8 threads), `mcp` SDK Python, DaVinci Resolve 21 free, 25/12/2026. **Não foi usada GPU**; os tempos variam com a máquina, duração e número de falas.
+
+## 1) Via rápida — legenda PT-PT oficial embutida
+
+Ficheiro de teste: episódio de ~23:45 com várias faixas `por` (título `Brazil` e `Portugal`).
+
+| Operação | Resultado |
+|---|---|
+| `ffprobe` / `streams` | 34 faixas listadas; `por` Portugal no índice 27; `por` Brazil no 26 |
+| `legendar` (CLI, portátil) | **301 entradas**, `.srt` UTF-8, **0,51 s** |
+| `legendar_video` via MCP | 301 entradas, **~0,61 s** (uma chamada fria: 2,5 s) |
+| Rede usada | nenhuma (só `ffmpeg` local) |
+
+A legenda oficial inclui nomes/termos corretos (ex.: “Caliculus”, “Watamaki”) que o ASR pequeno e o tradutor automático podem errar. Por isso é **sempre** a primeira escolha.
+
+## 2) Fallback — Whisper local + Gemini grátis
+
+Entrada: 60 s de áudio japonês (trecho de 30–90 s do episódio de teste); 4 falas.
+
+| Etapa | Tempo |
+|---|---|
+| `faster-whisper small` (carga + transcrição) | **8,6 s** (60 s de áudio; ≈7× tempo real) |
+| Gemini 3.1 Flash Lite (4 falas, 1 lote) | ~2,5 s |
+| **Total via MCP** | **10,33 s** |
+| Total via CLI | 11,9 s (primeira medição; 21,4 s numa carga fria com `local_files_only`) |
+
+Saída: `teste_jp_60s.ja.srt` + `teste_jp_60s.pt-PT.srt` com 4 entradas; exemplo de PT-PT natural obtido: “Porque é que está tudo preto?”, “O sistema foi abaixo.”, “Quê, o quê?”. Sem avisos de IDs em falta.
+
+Notas:
+- Whisper `small` ouviu “カリキュラス” e traduziu como “cálculo/Calculus”; a legenda oficial dizia “Caliculus”. É a limitação principal do fallback: usa `large-v3-turbo` ou contexto/glossário se precisares de nomes próprios.
+- O `ja.srt` é guardado para conferência; não é obrigatório.
+
+## 3) Modelos Gemini — comparações
+
+| Experiência | Resultado |
+|---|---|
+| `gemini-2.5-flash` numa conta nova | HTTP 404 — modelo descontinuado para novos utilizadores |
+| `gemini-3.1-flash-lite`, 4 falas, prompt simples | 2,55 s; PT-PT natural |
+| `gemini-3.5-flash`, mesmo prompt | 13,99 s, `finishReason=MAX_TOKENS` (thinking) |
+| `gemini-3.1-flash-lite` + `responseMimeType=application/json` + `responseSchema` | **77,2 s** (mesmas 4 falas) — rejeitado |
+| `gemini-3.8-flash` com thinking budget 0 | erro 400 / timeout — não usado |
+| `gemini-3.1-flash-lite`, linhas `[id] tradução` | 2,5 s; escolhido como omissão |
+
+Conclusão: **linhas numeradas, sem JSON schema**; `gemini-3.1-flash-lite`. Um lote de 30 falas é o compromisso usado; o script faz retries em 429/5xx.
+
+## 4) Falhas encontradas e correções
+
+1. **`faster-whisper` + PyAV 19**: `TypeError: open() got an unexpected keyword argument 'metadata_errors'` ao passar o caminho do áudio.
+   → Corrigido: `ffmpeg` extrai WAV 16 kHz mono; `wave` + numpy → array `float32` para `model.transcribe`.
+2. **`from faster_whisper import WhisperModel`** pode demorar dezenas de segundos na primeira importação; o modelo `small` (~460 MB CTranslate2) é descarregado para a cache no primeiro uso.
+3. **MCP + subprocessos**: `ffmpeg`/`ffprobe` herdavam o `stdin` do protocolo MCP e ficavam 300 s bloqueados; uma chamada MCP de fallback chegou a ficar ~30 min à espera.
+   → Corrigido: `stdin=subprocess.DEVNULL` em todos os `subprocess.run` e, no MCP, o trabalho corre num processo filho (CLI `--json`) com o mesmo `DEVNULL`. Passou a: via embutida ~0,6 s, fallback 10,3 s.
+4. **Chave/config com BOM**: `Set-Content -Encoding utf8` (PowerShell 5) pode escrever BOM; `json.loads` do config falhava em silêncio.
+   → Ler com `utf-8-sig`; regravar sem BOM.
+5. **Modelos inexistentes**: `gemini-2.5-flash` 404 → validar sempre com uma chamada pequena antes de assumir.
+
+## 5) Alinhamento do excerto no Resolve
+
+- Timeline 13: `Duration = 379` frames a 24 fps → **15,792 s** (= `00:00:15:19`).
+- `In = 31213` frames a 23,976 fps → **1301,842 s** (~21:41,84) do episódio.
+- O SRT oficial tem 301 entradas até 23:45; **uma** se sobrepõe à janela:
+  - relativa ao timeline: **5,381 → 7,884 s**.
+- Conclusão: o SRT completo **não** se importa tal como está num excerto de 15,79 s. Ver `davinci-resolve.md`.
+
+## 6) O que não foi testado
+
+- GPU/CUDA, modelos Whisper maiores (`medium`, `large-v3-turbo`), ou `kotoba-whisper` em anime.
+- Outros idiomas de origem/tradução além de JA → PT-PT/PT-BR.
+- Importação automática de SRT no Resolve via API (não existe no free); o teste foi só geração/validação do `.srt` e verificação do alinhamento por cálculo.
+- MCP no Windows com outro terminal/ambiente (o teste foi no DSH e num cliente MCP Python direto).
+
+Os ficheiros de mídia/legendas usados nos testes **não** estão neste repositório (conteúdo de terceiros e dados do utilizador).

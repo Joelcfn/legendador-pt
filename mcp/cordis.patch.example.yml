@@ -1,0 +1,26 @@
+# Copia este ficheiro para <pasta-do-bundle>/cordis.patch.yml
+# e substitui <PYTHON> e <SKILL> pelos caminhos reais.
+#
+# Opção A (bundle; não aparece na página "Servidores MCP personalizados"):
+- insert:
+    - id: legendador-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: legendador
+        transport: stdio
+        command: '<PYTHON>'
+        args:
+          - '<SKILL>/scripts/legendador.py'
+          - 'mcp'
+        cwd: '<SKILL>/scripts'
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: 'utf-8'
+        startupTimeoutMs: 30000
+        toolCallTimeoutMs: 1800000
+        failOnStartupError: true
+#
+# Opção B (para aparecer em "Servidores MCP personalizados"; usa o gestor MCP):
+# troca a linha `name:` por:
+#   name: '@deepseek-ai/dsh-mcp-manager/server'
+# e retira `failOnStartupError` (não é campo de uma entrada de servidor).

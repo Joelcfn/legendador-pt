@@ -1,0 +1,4 @@
+# Legendador PT — dependências Python
+# ffmpeg/ffprobe são externos (instalar à parte).
+faster-whisper>=1.2.1
+mcp>=1.0
