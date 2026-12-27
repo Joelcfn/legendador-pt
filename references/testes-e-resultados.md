@@ -116,3 +116,22 @@ O utilizador pediu para refazer o mesmo clipe de 30 s **só com Gemini**. Enviou
 - Ficheiros finais (fora do repo): `Sakamoto_Days_E01_excerto_30s_legendado.mp4`, `.pt-PT.srt`, `.pt-PT.ass`, `preview_4frames.jpg`.
 
 **Conclusão:** para áudio PT-BR (e provavelmente JP), ouvir diretamente com o Gemini foi melhor que Whisper+VAD: apanhou falas baixas e deu tempos mais coerentes. O Whisper local fica como fallback (sem chave, falha do Gemini ou áudio > ~7 min).
+
+## 9) Teste de 27/12/2026 — `LEGENDAR.bat`
+
+Teste num vídeo de 30 s (cópia do clipe de Sakamoto Days) em `%TEMP%\legendador_bat_test\teste_bat.mp4`, com `LEGENDAR.bat` copiado da raiz da skill:
+
+| Teste | Resultado |
+|---|---|
+| Argumentos: `LEGENDAR.bat teste_bat.mp4 pt-br pt-pt s` | 6 falas; 22,8 s no total; `teste_bat.pt-PT.srt` + `teste_bat_legendado.mp4` (7,19 MB) criados |
+| Menu interativo (input `3`→`1`→`n`; áudio PT-PT → PT-PT) | 8 falas em 4,1 s; SRT criado; sem queimar (opção `n`) |
+| `queimar.py` isolado | `.ass` 1280×720 com Arial 42, margem inferior 90 px; MP4 H.264/AAC; frames revistos |
+
+### Bugs do BAT e correções
+
+1. **Parênteses não escapados dentro de `if (...)`:** um `echo` com `(so Gemini, sem Whisper)` fechou o bloco antes do tempo → removidos os parênteses.
+2. **Barra final do `%~dp1`:** `--out-dir "C:\pasta\"` fazia o Python receber a aspa no fim do caminho → `WinError 123`; removida a barra final antes de passar ao script.
+3. **`chcp 65001` + `set /p`:** com stdin redirecionado, `chcp 65001` fazia o `set /p` ler vazio; removido o `chcp` (o BAT é ASCII) e os menus passaram a usar `set /p` em vez de `choice`.
+4. **Não podemos testar o duplo-clique/arrasto via CUA:** testou-se o mesmo fluxo oferecendo o caminho como argumento e o menu via input redirecionado; o arrasto é o mesmo `%~1`.
+
+O BAT usa `--asr gemini` estrito: se o Gemini falhar, mostra erro e não cai para Whisper. Para fallback automático: `--asr auto`; para forçar local: `--asr whisper`. Não há rotação de chaves nem uso de contas/chaves diferentes para contornar limites.

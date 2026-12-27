@@ -594,15 +594,18 @@ def legendar(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: 
     with tempfile.TemporaryDirectory(prefix="legendador_") as td:
         wav = Path(td) / "audio16k.wav"
         extract_audio(video, wav, aud["index"], start_s, end_s)
-        if asr_mode == "gemini":
+        if asr_mode in ("gemini", "auto"):
             try:
                 ents, info = transcribe_wav_gemini(wav, model=gemini_model, source_lang=source_lang,
                                                     target_lang=target, context=context)
                 asr_used = "gemini"
             except Exception as e:
-                msg = "Gemini ASR falhou (%s); usei Whisper local." % str(e)[:200]
-                warnings.append(msg)
-                log(msg)
+                if asr_mode == "auto":
+                    msg = "Gemini ASR falhou (%s); usei Whisper local." % str(e)[:200]
+                    warnings.append(msg)
+                    log(msg)
+                else:
+                    raise RuntimeError("Gemini ASR falhou (modo só Gemini, sem fallback): %s" % str(e)[:400])
         if asr_used != "gemini":
             whisper_lang = "pt" if str(source_lang).lower().startswith("pt") else source_lang
             ents, info = transcribe_wav(wav, whisper_model=whisper_model, language=whisper_lang, hint=context[:200])
@@ -730,7 +733,8 @@ def main(argv=None):
     p.add_argument("--target", default="pt-PT"); p.add_argument("--mode", default="auto", choices=["auto", "embed", "transcribe"])
     p.add_argument("--out-dir", default=None); p.add_argument("--audio-track", type=int, default=None)
     p.add_argument("--source-lang", default="ja"); p.add_argument("--whisper-model", default="small")
-    p.add_argument("--asr", default=DEFAULT_ASR, choices=["gemini", "whisper"])
+    p.add_argument("--asr", default=DEFAULT_ASR, choices=["gemini", "whisper", "auto"],
+                   help="gemini (omissão; só Gemini), whisper (local), auto (Gemini com fallback Whisper)")
     p.add_argument("--gemini-model", default=DEFAULT_MODEL); p.add_argument("--context", default="")
     p.add_argument("--glossary", default=""); p.add_argument("--start", type=float, default=None)
     p.add_argument("--end", type=float, default=None); p.add_argument("--strict-embedded", action="store_true")

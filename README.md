@@ -8,7 +8,7 @@ Repositório: <https://github.com/Joelcfn/legendador-pt>
 Skill para **legendar vídeos em português europeu (PT-PT)** pelo caminho mais barato, rápido e fiel possível:
 
 1. **Legenda oficial embutida no vídeo** (PT-PT/PT-BR) → extração instantânea, qualidade humana, sem rede.
-2. Se não existir → **Gemini 3.1 Flash Lite grátis** (Google AI Studio) ouve o áudio e devolve as falas já em PT-PT natural, com timestamps. Se o áudio for japonês, traduz; se já for português (ex.: dublagem PT-BR), adapta para PT-PT com `--source-lang pt-BR`. **Whisper local** fica como fallback (`--asr whisper`).
+2. Se não existir → **Gemini 3.1 Flash Lite grátis** (Google AI Studio) ouve o áudio e devolve as falas já em PT-PT natural, com timestamps. Se o áudio for japonês, traduz; se já for português (ex.: dublagem PT-BR), adapta para PT-PT com `--source-lang pt-BR`. O modo Gemini é **estrito** por omissão (sem Whisper); o local só entra se pedires `--asr auto`/`--asr whisper`.
 3. Gera um `.srt` pronto para o **DaVinci Resolve** — e ajuda a alinhá-lo quando a timeline é um excerto.
 
 > Custo zero: nenhuma API paga. No modo por omissão (`--asr gemini`) o áudio do clipe é enviado ao Gemini; com `--asr whisper` o áudio fica local e só o texto segue para o Gemini. A via da legenda oficial embutida não usa rede.
@@ -32,6 +32,8 @@ Mais medições e armadilhas em [`references/testes-e-resultados.md`](references
 |---|---|
 | [`SKILL.md`](SKILL.md) | Skill para o DeepSeek Harness (regras, fluxo, critério de pronto) |
 | [`scripts/legendador.py`](scripts/legendador.py) | CLI + servidor MCP, sem caminhos pessoais |
+| [`LEGENDAR.bat`](LEGENDAR.bat) | Windows: arrastar o vídeo para cima → menu → `.srt` → pergunta se queima MP4 (só Gemini) |
+| [`scripts/queimar.py`](scripts/queimar.py) | Queima o `.srt` num MP4 com estilo adaptado à resolução (ffmpeg/libass) |
 | [`references/davinci-resolve.md`](references/davinci-resolve.md) | Importar, alinhar excertos, in-point, QC |
 | [`references/gemini-gratis.md`](references/gemini-gratis.md) | Chave gratuita do AI Studio, modelos testados, limites |
 | [`references/testes-e-resultados.md`](references/testes-e-resultados.md) | Medições, falhas e correções |
@@ -49,11 +51,29 @@ Numa sessão DSH, pede por exemplo:
 
 > *“usa a skill legendador-pt para legendar `D:\videos\episodio.mkv` em PT-PT e importa no Resolve.”*
 
+## Usar o `LEGENDAR.bat` (Windows, sem DSH)
+
+**O mais fácil:** arrasta o vídeo para cima do `LEGENDAR.bat` (está na raiz da skill, no Desktop e em `Downloads`).
+
+1. Escolhe o idioma do áudio: `1` japonês · `2` português (Brasil) · `3` português (Portugal).
+2. Escolhe as legendas: `1` PT-PT · `2` PT-BR.
+3. O BAT corre **só Gemini** (sem Whisper), cria o `.srt` ao lado do vídeo e pergunta se queres o **MP4 legendado** (queimado).
+
+Uso avançado (testes/automação):
+
+```bat
+LEGENDAR.bat "D:\videos\episodio.mp4" pt-br pt-pt s
+```
+
+`pt-br`/`ja`/`pt-pt` = idioma do áudio; `pt-pt`/`pt-br` = idioma da legenda; `s`/`n` = queimar MP4.
+
+Notas: precisa da chave Gemini no ficheiro/config acima; não usa Whisper nem muda de chave; se o Gemini falhar mostra o erro em vez de cair para outro motor.
+
 ## Requisitos
 
 - **Python 3.10+** (testado em 3.14) e `pip install -r requirements.txt`
 - **ffmpeg/ffprobe** no `PATH` — ou indicar a pasta em `config.json` (`ffmpeg_dir`)
-- **Whisper** (só para `--asr whisper`/fallback): o modelo `small` (~460 MB em CTranslate2) é descarregado no primeiro uso
+- **Whisper** (só para `--asr whisper`/`--asr auto`): o modelo `small` (~460 MB em CTranslate2) é descarregado no primeiro uso
 - **Chave Gemini grátis** (para o modo Gemini por omissão e fallback): cria em <https://aistudio.google.com/app/apikey> e guarda em
   `%USERPROFILE%\.config\legendador\gemini_api_key.txt` (ou define `GEMINI_API_KEY`). Sem cartão.
 
@@ -80,7 +100,7 @@ python scripts/legendador.py streams "D:\videos\episodio.mkv"
 # 2) gerar o SRT PT-PT (embutida primeiro; senão Gemini a ouvir o áudio, custo zero)
 python scripts/legendador.py legendar "D:\videos\episodio.mkv" --target pt-PT --json
 
-# 3) fallback local (Whisper a transcrever; o áudio fica no PC), só um trecho de 30–90 s
+# 3) só um trecho de 30–90 s (Gemini por omissão; ou Whisper local com --asr whisper)
 python scripts/legendador.py legendar "D:\videos\episodio.mkv" --mode transcribe --start 30 --end 90
 python scripts/legendador.py legendar "D:\videos\episodio.mkv" --mode transcribe --asr whisper --start 30 --end 90
 
@@ -94,7 +114,7 @@ python scripts/legendador.py legendar "D:\videos\episodio_pt-br.mp4" --mode tran
 python scripts/legendador.py traduzir "legenda.ja.srt" --target pt-PT --out "legenda.pt-PT.srt"
 ```
 
-O `.srt` fica por omissão em `scripts/saida/`; usa `--out-dir` para outra pasta.
+O `.srt` fica por omissão em `scripts/saida/`; usa `--out-dir` para outra pasta. O `LEGENDAR.bat` guarda-o **ao lado do vídeo**.
 
 ## Usar como MCP no DSH
 
@@ -114,7 +134,7 @@ O Resolve free não permite scripting externo (é só Studio); a importação é
 
 - `streams`: lê as faixas com `ffprobe`.
 - `legendar --mode auto`: escolhe a faixa `por` (`Portugal` → PT-PT; `Brazil` → PT-BR) e extrai com `ffmpeg` sem recomprir o vídeo. **Fim.**
-- Se não houver: extrai o áudio para WAV 16 kHz mono. Por omissão (`--asr gemini`), envia o áudio ao Gemini (`gemini-3.1-flash-lite`, até ~14 MB ≈ 7 min) e lê o JSON `{"falas":[{"inicio","fim","texto"}]}`; o texto já sai em PT-PT. Sem chave/erro/áudio longo → `faster-whisper` local → lotes de 30 falas → Gemini texto → `.srt`.
+- Se não houver: extrai o áudio para WAV 16 kHz mono. Por omissão (`--asr gemini`, estrito), envia o áudio ao Gemini (`gemini-3.1-flash-lite`, até ~14 MB ≈ 7 min) e lê o JSON `{"falas":[{"inicio","fim","texto"}]}`; o texto já sai em PT-PT. Se o Gemini falhar, dá erro. Com `--asr auto`, sem chave/erro/áudio longo → `faster-whisper` local → lotes de 30 falas → Gemini texto → `.srt`.
 - `--asr whisper` força o modo local de transcrição; o `ja.srt` original e o `pt-PT.srt` são guardados.
 - O MCP passa o trabalho a um processo filho e usa `stdin=DEVNULL` (evita bloqueios do protocolo).
 
@@ -122,7 +142,7 @@ O Resolve free não permite scripting externo (é só Studio); a importação é
 
 - O Gemini tem limites no tier gratuito; o script tenta de novo com espera.
 - Whisper+VAD pode perder falas baixas/curtas e criar blocos longos; o Gemini a ouvir apanhou essas falas no teste de Sakamoto Days. Revê sempre a transcrição contra o áudio; a legenda oficial é sempre preferível.
-- O modo Gemini inline está testado para 30 s; acima de ~7 min o script cai para Whisper (para episódios completos, cortar em clipes ou usar `--asr whisper`).
+- O modo Gemini inline está testado para 30 s; acima de ~7 min o `--asr auto` cai para Whisper; com `--asr gemini` estrito dá erro. Para episódios completos, cortar em clipes ou usar `--asr auto`/`--asr whisper`.
 - Tradução automática pode errar humor, honoríficos e nomes; usa `--context` e `--glossary`.
 - `--start/--end` aplica-se ao fallback; a legenda embutida é sempre extraída completa.
 - Não inclui nem distribui filmes, áudio ou legendas de terceiros. Os testes foram feitos com ficheiros locais do utilizador.

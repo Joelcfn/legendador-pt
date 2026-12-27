@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.3.0] — 2026-12-27
+
+### Adicionado
+- **`LEGENDAR.bat`** (Windows): arrastar o vídeo para cima → menu de idioma do áudio/legenda → corre **só Gemini** (sem Whisper) → cria o `.srt` ao lado do vídeo → pergunta se gera MP4 com legendas queimadas. Também aceita argumentos: `LEGENDAR.bat "video.mp4" pt-br pt-pt s`.
+- **`scripts/queimar.py`**: gera `.ass` com estilo adaptado à resolução (720p: Arial 42, margem 90 px, contorno 2.4) e queima no MP4 via ffmpeg/libass (H.264/AAC, faststart).
+- `--asr auto`: Gemini a ouvir com fallback Whisper (comportamento antigo de fallback).
+
+### Alterado
+- **`--asr gemini` (omissão) é agora estrito:** se o Gemini falhar, não houver chave ou o áudio exceder ~7 min, o script dá erro claro e **não** usa Whisper. Para o fallback local, usar `--asr auto` ou `--asr whisper`.
+
+### Testado (Windows 11, 27/12/2026)
+- `LEGENDAR.bat` com argumentos (`pt-br pt-pt s`): 6 falas em 22,8 s, SRT + `_legendado.mp4` gerados.
+- Menu interativo do BAT (input redirecionado: áudio PT-PT → PT-PT, sem queimar): 8 falas em 4,1 s, SRT criado.
+- Bugs apanhados no BAT: (1) parênteses não escapados num `echo` dentro de bloco `if (...)`; (2) `%~dp1` termina em `\` e `--out-dir "C:\pasta\"` passava a aspa ao Python — removida a barra final; (3) `chcp 65001` impedia `set /p` de ler input redirecionado — removido (o BAT é ASCII).
+
 ## [1.2.1] — 2026-12-27
 
 ### Corrigido

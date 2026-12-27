@@ -53,7 +53,7 @@ O modo por omissão `--asr gemini` manda o WAV 16 kHz mono como `inlineData` (`a
 - devolveu timestamps diretamente (foram depois afinados no QC);
 - numa chamada de 30 s: 17,5 s na primeira leitura manual; no script final, **6,58 s no total** (7 falas) e só 1 pedido.
 
-Limites: o envio inline fica limitado a ~14 MB de WAV (≈7 min); acima disso o script usa Whisper. Para episódios completos, corta em clipes ou usa `--asr whisper`. Revisa sempre as falas contra o áudio e os nomes próprios; o modelo pode variar pontuação (“Porém, certo dia,” vs “Porém, certo dia...”) e escolhas de vocabulário (“Reformou-se.” vs “Aposentou-se.”).
+Limites: o envio inline fica limitado a ~14 MB de WAV (≈7 min); acima disso o `--asr auto` usa Whisper e o `--asr gemini` estrito dá erro. Para episódios completos, corta em clipes ou usa `--asr auto`/`--asr whisper`. Revisa sempre as falas contra o áudio e os nomes próprios; o modelo pode variar pontuação (“Porém, certo dia,” vs “Porém, certo dia...”) e escolhas de vocabulário (“Reformou-se.” vs “Aposentou-se.”).
 
 ## Quando o áudio já é português (PT-BR → PT-PT)
 
