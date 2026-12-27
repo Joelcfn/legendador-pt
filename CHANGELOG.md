@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.1] — 2026-12-27
+
+### Corrigido
+- `--target pt-BR` no modo `--asr gemini` com áudio já em português: o prompt passa a pedir **transcrição fiel em PT-BR** (sem adaptar brasileirismos nem traduzir para PT-PT). Com áudio japonês, `--target pt-BR` continua a traduzir JP→PT-BR.
+
+### Testado
+- Sakamoto Days E01, 30 s, áudio PT-BR: `--target pt-BR` → 6 entradas em 2,13 s, “Tudo certinho aí?”, “Ele se apaixonou perdidamente,”, “se aposentou.”; entrega final com QC: 8 entradas PT-BR.
+- Entrega PT-PT + PT-BR do mesmo clipe: mesmos tempos (0,35–2,80 … 28,90–29,95 s), dois MP4 legendados (`_legendado.mp4` PT-PT e `_legendado_BR.mp4` PT-BR).
+
 ## [1.2.0] — 2026-12-27
 
 ### Adicionado

@@ -87,7 +87,10 @@ python scripts/legendador.py legendar "D:\videos\episodio.mkv" --mode transcribe
 # 4) áudio já em português (dublagem PT-BR) → adaptar a PT-PT
 python scripts/legendador.py legendar "D:\videos\episodio_pt-br.mp4" --mode transcribe --source-lang pt-BR --target pt-PT
 
-# 5) traduzir um SRT existente
+# 5) a mesma dublagem PT-BR → legenda fiel em PT-BR (sem adaptar)
+python scripts/legendador.py legendar "D:\videos\episodio_pt-br.mp4" --mode transcribe --source-lang pt-BR --target pt-BR
+
+# 6) traduzir um SRT existente
 python scripts/legendador.py traduzir "legenda.ja.srt" --target pt-PT --out "legenda.pt-PT.srt"
 ```
 

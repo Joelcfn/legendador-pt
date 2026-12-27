@@ -111,6 +111,7 @@ O utilizador pediu para refazer o mesmo clipe de 30 s **só com Gemini**. Enviou
 - Texto final PT-PT: “Chamado” → “Chamava-se”; “Tudo certinho aí?” → “Está tudo bem por aí?”; “Ele se apaixonou” → “Ele apaixonou-se”; “Se aposentou” → “Aposentou-se”.
 - Tempos finais: 0,35–2,80; 6,45–7,75; 7,78–10,98; 11,10–14,80; 15,75–17,90; 20,05–22,10; 24,55–27,95; 28,90–29,95 s (8 entradas; QC manual para separar frases e a pausa).
 - **Script (novo `--asr gemini` por omissão):** clipe de 30 s → **6,58 s no total**, 7 falas, 0 avisos; o texto do modelo foi revisto no QC (o script devolve “Chamado…”, “Ele era o mais forte.”, “Reformou-se.”; a entrega final usa as formas revistas).
+- **PT-BR fiel (`--target pt-BR`, mesmo modo Gemini):** 6 entradas em 2,13 s; textos “Tudo certinho aí?”, “Ele se apaixonou perdidamente,”, “se aposentou.”; a entrega final PT-BR usa 8 entradas com os mesmos tempos da PT-PT, para leitura confortável.
 - QC visual: frames em 9,5 / 21,0 / 26,5 / 29,4 s; margem inferior 90 px para não tapar “APOSENTADORIA”.
 - Ficheiros finais (fora do repo): `Sakamoto_Days_E01_excerto_30s_legendado.mp4`, `.pt-PT.srt`, `.pt-PT.ass`, `preview_4frames.jpg`.
 

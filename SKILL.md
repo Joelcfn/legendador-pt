@@ -3,7 +3,7 @@ name: legendador-pt
 description: "Cria legendas em português para vídeos e DaVinci Resolve. Extrai primeiro as legendas PT-PT/PT-BR oficiais já embutidas no vídeo (instantâneo e qualidade humana); se não existirem, o Gemini gratuito do Google AI Studio ouve o áudio e devolve PT-PT natural com timestamps — incluindo tradução do japonês ou adaptação de dublagem PT-BR para PT-PT. Fallback local com Whisper. Gera um .srt alinhado e ajuda a importá-lo no Resolve. Usar para legendar anime/vídeos, traduzir SRT/legendas e preparar legendas para DaVinci."
 whenToUse: "Pedidos para legendar, transcrever ou traduzir um vídeo/áudio para PT-PT ou PT-BR; importar, alinhar ou ajustar legendas no DaVinci Resolve; extrair legendas oficiais de MKV/MP4; usar o MCP legendador; escolher entre legenda embutida, Gemini a ouvir o áudio e Whisper local."
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
   language: "pt-PT"
   tested_on: "Windows 11; Python 3.14.2; faster-whisper 1.2.1; Gemini 3.1 Flash Lite (Google AI Studio, tier gratuito); DaVinci Resolve 21 free; 2026-12-25/27"
   result: "301 entradas PT-PT oficiais em 0,5 s; 30 s de áudio PT-BR → 8 falas PT-PT em 6,6 s (Gemini a ouvir, com QC)"
@@ -70,7 +70,7 @@ Os comandos abaixo assumem a pasta desta skill como diretório atual. Usa sempre
 | `--mode transcribe` | força transcrição/tradução (mesmo havendo legenda embutida) |
 | `--asr gemini` | **omissão**: o Gemini ouve o áudio (até ~7 min) e devolve o texto final PT-PT com tempos; também traduz JP→PT ou adapta PT-BR→PT-PT |
 | `--asr whisper` | Whisper local transcreve; o Gemini traduz/adapta o texto (privacidade do áudio; também é o fallback automático) |
-| `--target pt-PT` | PT-PT por omissão; `pt-BR` também suportado |
+| `--target pt-PT` | PT-PT por omissão; `pt-BR` também suportado. Com `--asr gemini` e áudio PT-BR, `--target pt-BR` faz transcrição fiel (sem adaptar a PT-PT); com áudio JP traduz para PT-BR |
 | `--out-dir <pasta>` | pasta de saída; omissão: `scripts/saida/` |
 | `--audio-track N` | -1/omissão = escolhe a faixa japonesa; 0,1… = índice entre as faixas de áudio |
 | `--source-lang ja` | idioma do áudio: `ja` (omissão) ou `pt`/`pt-BR` quando o áudio já é português; `pt-BR` ativa a adaptação PT-BR→PT-PT no prompt |

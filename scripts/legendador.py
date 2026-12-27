@@ -352,11 +352,17 @@ def _gemini_asr_prompt(source_lang: str, target_lang: str, context: str = "") ->
     sl = str(source_lang or "ja").lower()
     if sl.startswith("pt"):
         origem = "português do Brasil (PT-BR)" if "br" in sl else "português"
-        head = ("Ouve este áudio com atenção. O áudio está em %s. Devolve as falas já em %s natural, "
-                "idiomático e conciso — adapta brasileirismos sem mudar o sentido, os nomes próprios, "
-                "os honoríficos nem quem fala. Usa formas europeias quando soar natural (tu/te/ti, "
-                "vocês/vosso, 'com vontade de' em vez de 'a fim de', 'miúdo/puto' em vez de 'moleque' "
-                "quando adequado). Se uma fala já estiver natural em PT-PT, mantém-na." % (origem, lab))
+        if target == "pt-BR":
+            head = ("Ouve este áudio com atenção. O áudio está em %s. Transcreve fielmente as falas em %s "
+                    "natural e idiomático — sem mudar o sentido, os nomes próprios, os honoríficos, quem fala "
+                    "nem a variante do português. Revê apenas pontuação e repetições involuntárias; não "
+                    "traduzas para PT-PT." % (origem, lab))
+        else:
+            head = ("Ouve este áudio com atenção. O áudio está em %s. Devolve as falas já em %s natural, "
+                    "idiomático e conciso — adapta brasileirismos sem mudar o sentido, os nomes próprios, "
+                    "os honoríficos nem quem fala. Usa formas europeias quando soar natural (tu/te/ti, "
+                    "vocês/vosso, 'com vontade de' em vez de 'a fim de', 'miúdo/puto' em vez de 'moleque' "
+                    "quando adequado). Se uma fala já estiver natural em PT-PT, mantém-na." % (origem, lab))
     elif sl.startswith("en"):
         head = ("Ouve este áudio com atenção. O áudio está em inglês. Traduz cada fala para %s natural, "
                 "idiomático e conciso — NÃO literal —, mantendo nomes próprios e o registo." % lab)
