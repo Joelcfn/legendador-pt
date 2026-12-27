@@ -134,7 +134,7 @@ O Resolve free não permite scripting externo (é só Studio); a importação é
 
 - `streams`: lê as faixas com `ffprobe`.
 - `legendar --mode auto`: escolhe a faixa `por` (`Portugal` → PT-PT; `Brazil` → PT-BR) e extrai com `ffmpeg` sem recomprir o vídeo. **Fim.**
-- Se não houver: extrai o áudio para WAV 16 kHz mono. Por omissão (`--asr gemini`, estrito), envia o áudio ao Gemini (`gemini-3.1-flash-lite`, até ~14 MB ≈ 7 min) e lê o JSON `{"falas":[{"inicio","fim","texto"}]}`; o texto já sai em PT-PT. Se o Gemini falhar, dá erro. Com `--asr auto`, sem chave/erro/áudio longo → `faster-whisper` local → lotes de 30 falas → Gemini texto → `.srt`.
+- Se não houver: extrai o áudio para WAV 16 kHz mono. Por omissão (`--asr gemini`, estrito), envia o áudio ao Gemini (`gemini-3.1-flash-lite`) e lê o JSON `{"falas":[{"inicio","fim","texto"}]}`; o texto já sai em PT-PT. Até 60 s vai num só pedido WAV; acima disso é dividido em **blocos de ~90 s em MP3, cortados nas pausas**, e os tempos são somados com o offset. Se o Gemini falhar, dá erro. Com `--asr auto`, sem chave/erro → `faster-whisper` local → lotes de 30 falas → Gemini texto → `.srt`.
 - `--asr whisper` força o modo local de transcrição; o `ja.srt` original e o `pt-PT.srt` são guardados.
 - O MCP passa o trabalho a um processo filho e usa `stdin=DEVNULL` (evita bloqueios do protocolo).
 
@@ -142,7 +142,7 @@ O Resolve free não permite scripting externo (é só Studio); a importação é
 
 - O Gemini tem limites no tier gratuito; o script tenta de novo com espera.
 - Whisper+VAD pode perder falas baixas/curtas e criar blocos longos; o Gemini a ouvir apanhou essas falas no teste de Sakamoto Days. Revê sempre a transcrição contra o áudio; a legenda oficial é sempre preferível.
-- O modo Gemini inline está testado para 30 s; acima de ~7 min o `--asr auto` cai para Whisper; com `--asr gemini` estrito dá erro. Para episódios completos, cortar em clipes ou usar `--asr auto`/`--asr whisper`.
+- O modo Gemini aceita clipes e episódios completos (testado: 25 min → 17 blocos, 89 s, 201 falas). Alguns blocos podem juntar 2–3 frases numa entrada longa (há 6 entradas >8 s no teste); revê se precisares de legendas curtas. Uma chamada única de 25 min dá timestamps errados — não remover o chunking.
 - Tradução automática pode errar humor, honoríficos e nomes; usa `--context` e `--glossary`.
 - `--start/--end` aplica-se ao fallback; a legenda embutida é sempre extraída completa.
 - Não inclui nem distribui filmes, áudio ou legendas de terceiros. Os testes foram feitos com ficheiros locais do utilizador.

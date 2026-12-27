@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.3.1] — 2026-12-27
+
+### Corrigido
+- **`LEGENDAR.bat` falhava no episódio completo:** o WAV do ficheiro real (25 min) tem ~48 MB e excedia o limite de envio inline do Gemini; o modo estrito mostrava “WAV … excede o limite (14 MB)” e não gerava SRT.
+- **Gemini ASR em blocos:** até 60 s continua um pedido WAV inline; acima disso o áudio é dividido em blocos de ~90 s em MP3 24 kbps, com fronteiras escolhidas nos pontos mais silenciosos perto de cada alvo (±18 s), e o offset é somado aos timestamps.
+- Uma chamada única de 25 min devolveu texto bom mas **timestamps errados** (até 1623 s num vídeo de 1506 s); o modo em blocos foi adicionado por isso.
+
+### Testado
+- Episódio completo (25:06, 1506 s), BAT do Desktop, PT-BR→PT-PT: **17 blocos, 89,4 s, 201 falas**, 0 avisos, SRT ordenado até 1425,5 s.
+- Narração aos ~108 s caiu em 107,9 s; “Está tudo bem por aí?” em 136,7 s; “Ele apaixonou-se perdidamente” em 142,2 s.
+- Clipe de 30 s continua no caminho direto: 2,5 s, 6 falas.
+- 6 entradas ficaram com >8 s (o modelo juntou 2–3 frases em alguns blocos); a maior tem 19 s. Revê se precisares de legendas mais curtas.
+- Ficheiros de mídia/legendas do teste não estão no repo; o SRT de teste ficou em `Downloads` do utilizador.
+
 ## [1.3.0] — 2026-12-27
 
 ### Adicionado

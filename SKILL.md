@@ -25,7 +25,7 @@ O `--mode auto` já faz esta escolha. Nunca comeces por transcrever/traduzir se 
 
 **Modo por omissão (`--asr gemini`): o Gemini 3.1 Flash Lite grátis ouve o áudio e devolve as falas já em PT-PT natural, com timestamps.** Se o áudio for japonês, transcreve e traduz numa só chamada; se já for português (por exemplo dublagem PT-BR), passa `--source-lang pt-BR` e o Gemini faz a adaptação PT-BR → PT-PT.
 
-**Só Gemini é o modo por omissão e é estrito:** com `--asr gemini`, se o Gemini falhar, não houver chave ou o áudio exceder ~7 min (limite de envio inline), o script **não usa Whisper** — dá erro claro. Para fallback local usa `--asr auto` (Gemini → Whisper) ou `--asr whisper` (Whisper local + Gemini texto). O Whisper+VAD pode perder falas suaves/curtas — no teste de Sakamoto Days perdeu “Tudo certinho aí?” e “Ele se apaixonou perdidamente.”; o Gemini apanhou-as. Prefere `--asr gemini` e revê sempre o texto contra o áudio.
+**Só Gemini é o modo por omissão e é estrito:** com `--asr gemini`, se o Gemini falhar ou não houver chave, o script **não usa Whisper** — dá erro claro. Áudios até 60 s vão num pedido WAV; os mais longos são divididos automaticamente em **blocos de ~90 s (MP3), cortados nas pausas**, para os timestamps não derraparem (testado num episódio de 25 min: 17 blocos, 89 s, 201 falas). Para fallback local usa `--asr auto` (Gemini → Whisper) ou `--asr whisper` (Whisper local + Gemini texto). O Whisper+VAD pode perder falas suaves/curtas — no teste de Sakamoto Days perdeu “Tudo certinho aí?” e “Ele se apaixonou perdidamente.”; o Gemini apanhou-as. Prefere `--asr gemini` e revê sempre o texto contra o áudio.
 
 **Uso mais simples no Windows: `LEGENDAR.bat`** (na raiz da skill, no Desktop e em Downloads). Arrasta o vídeo para cima do BAT → escolhe o idioma do áudio e da legenda → gera o `.srt` ao lado do vídeo (só Gemini, sem Whisper) → pergunta se quer também o MP4 com legendas queimadas (`scripts/queimar.py`). Uso avançado: `LEGENDAR.bat "video.mp4" [ja|pt-br|pt-pt] [pt-pt|pt-br] [s|n]`.
 
@@ -70,7 +70,7 @@ Os comandos abaixo assumem a pasta desta skill como diretório atual. Usa sempre
 | `--mode auto` | (omissão) legenda embutida primeiro; fallback apenas se não existir |
 | `--mode embed` | só legenda embutida; falha se não existir |
 | `--mode transcribe` | força transcrição/tradução (mesmo havendo legenda embutida) |
-| `--asr gemini` | **omissão e estrito**: o Gemini ouve o áudio (até ~7 min) e devolve o texto final; se falhar, erro — **sem Whisper** |
+| `--asr gemini` | **omissão e estrito**: o Gemini ouve o áudio (até 60 s num pedido; acima disso em blocos de ~90 s) e devolve o texto final; se falhar, erro — **sem Whisper** |
 | `--asr auto` | Gemini a ouvir; se falhar/não houver chave/áudio longo, usa Whisper local como fallback |
 | `--asr whisper` | Whisper local transcreve; o Gemini traduz/adapta o texto (áudio fica local) |
 | `--target pt-PT` | PT-PT por omissão; `pt-BR` também suportado. Com `--asr gemini` e áudio PT-BR, `--target pt-BR` faz transcrição fiel (sem adaptar a PT-PT); com áudio JP traduz para PT-BR |
@@ -120,7 +120,7 @@ Variáveis equivalentes: `LEGENDADOR_FFMPEG_DIR`, `LEGENDADOR_WHISPER_CACHE`,
 
 - **`00:00:15:19` no Resolve é 15 s e 19 frames**, não 15 minutos. Confirma sempre `Duration` em frames e o fps antes de assumir a duração. Um excerto de 379 frames a 24 fps tem 15,79 s.
 - **In-point:** se o V1 começa num frame `In` do vídeo, o tempo no timeline é `t_source − In/fps`. Legendas oficiais de um episódio de 23:45 não podem ser importadas tal como estão para um excerto de 15,79 s. Alinha primeiro (ver `references/davinci-resolve.md`).
-- **Gemini a ouvir é a via preferida:** em Sakamoto Days E01 (30 s, PT-BR), o Gemini apanhou duas falas que o Whisper+VAD perdeu e devolveu timestamps bons. Para narração com pausas, confirma os tempos; se a pausa partir uma expressão, adapta a frase inteira em vez de mutilar a gramática. Limite atual do ASR inline: ~14 MB de WAV 16 kHz mono (≈7 min); acima disso cai para Whisper.
+- **Gemini a ouvir é a via preferida:** em Sakamoto Days E01 (30 s, PT-BR), o Gemini apanhou duas falas que o Whisper+VAD perdeu e devolveu timestamps bons. Para narração com pausas, confirma os tempos; se a pausa partir uma expressão, adapta a frase inteira em vez de mutilar a gramática. Acima de 60 s o script usa blocos de ~90 s em MP3 (cortes no ponto mais silencioso) e soma o offset; uma chamada única de 25 min deu timestamps errados (até 1623 s num vídeo de 1506 s), por isso os blocos são obrigatórios. Mesmo assim, revê entradas muito longas (o modelo pode juntar 2–3 frases numa só).
 - **`faster-whisper` + PyAV 19:** passar o caminho do áudio diretamente pode dar `TypeError: metadata_errors`. O script já contorna: extrai WAV 16 kHz mono com ffmpeg e passa um array numpy (`wave` + numpy).
 - **Subprocessos dentro do MCP:** herdam o `stdin` do protocolo e podem bloquear (ffmpeg/ffprobe 300 s, etc.). O script usa `stdin=subprocess.DEVNULL` em todos os subprocessos — não remover.
 - **Modelo Gemini:** em 2026-12, `gemini-2.5-flash` dava 404 a contas novas; `gemini-3.5-flash` era lento (thinking) e `gemini-3.1-flash-lite` traduziu bem em ~2,5 s. Não uses `responseMimeType`/`responseSchema` só para JSON: no teste demorou 77 s; linhas numeradas `[01] ...` são rápidas. O script já o faz.

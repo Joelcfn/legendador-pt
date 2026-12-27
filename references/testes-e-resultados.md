@@ -135,3 +135,37 @@ Teste num vídeo de 30 s (cópia do clipe de Sakamoto Days) em `%TEMP%\legendado
 4. **Não podemos testar o duplo-clique/arrasto via CUA:** testou-se o mesmo fluxo oferecendo o caminho como argumento e o menu via input redirecionado; o arrasto é o mesmo `%~1`.
 
 O BAT usa `--asr gemini` estrito: se o Gemini falhar, mostra erro e não cai para Whisper. Para fallback automático: `--asr auto`; para forçar local: `--asr whisper`. Não há rotação de chaves nem uso de contas/chaves diferentes para contornar limites.
+
+## 10) Teste de 27/12/2026 — episódio completo e blocos de ~90 s
+
+O BAT falhou quando testado com o **ficheiro real** de 25 min (não o clipe de 30 s):
+
+```text
+ERRO: Gemini ASR falhou (modo só Gemini, sem fallback):
+WAV com 48.2 MB excede o limite do modo Gemini (14 MB)
+```
+
+Causa: o BAT testara só 30 s; o WAV de 16 kHz mono do episódio tem ~48 MB e o envio inline do Gemini estava limitado a ~14 MB. O modo estrito não cai para Whisper (por opção), por isso o BAT parou.
+
+### Tentativa A — chamada única de 25 min (rejeitada)
+
+MP3 do episódio completo: 4,31 MB (24 kbps, 16 kHz mono, 1505,65 s). Enviado como `audio/mpeg` inline ao `gemini-3.1-flash-lite`:
+
+- resposta em **25,8 s**, 223 falas, 6672 tokens de saída;
+- **texto bom, mas timestamps errados**: “Tempos atrás…” (real 108 s) aparecia aos 148 s; “Tudo certinho aí?” (real ~136 s) aos 217 s; “Ele se apaixonou…” (real ~141 s) aos 219 s; último fim aos 1623 s num vídeo de 1506 s.
+
+Conclusão: uma chamada muito longa não serve para temporização.
+
+### Solução — blocos com cortes em pausas
+
+- Até 60 s: um só pedido WAV inline (30 s testado: 6 falas em 2,5 s).
+- Acima de 60 s: escolhe-se uma fronteira perto de cada 90 s (busca ±18 s do ponto de menor RMS numa janela de 0,25 s), corta-se o WAV nesse ponto, codifica-se cada bloco em MP3 24 kbps mono 16 kHz e pede-se ao Gemini o JSON de falas **relativo ao início do bloco**; soma-se o offset.
+- Prompt continua a pedir PT-PT natural, todas as falas, frases completas, sem resumir.
+
+Resultado no BAT do Desktop, episódio completo, PT-BR→PT-PT:
+
+- **17 blocos, 89,4 s no total, 201 falas, 0 avisos**; SRT ordenado, primeiro 36,25 s, último fim 1425,55 s.
+- Narração: “Tempos atrás…” 107,88–118,97; “Ele foi…” 122,88–127,28; “Está tudo bem por aí?” 136,68–138,38; “Ele apaixonou-se…” 142,18–144,47; “se aposentou,” 145,38–146,38.
+- Blocos típicos: 15–23 falas; primeiro 0–108 s: 2 falas (cold open/action, sem fala); blocos com 6 falas (148–200, 200–282) incluem OP/transições; o último 1422,75–1505,65: 1 fala (créditos).
+- Limitação: 6 entradas >8 s; a maior 19 s (o modelo juntou 2–3 frases nalguns blocos). O texto é natural mas pode precisar de divisão manual para publicar.
+- SRT de teste copiado para `C:\Users\Escola\Downloads\Sakamoto Days - T1 EP.1 - 720p.pt-PT.srt`.

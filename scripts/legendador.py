@@ -51,7 +51,8 @@ KEY_FILE = Path(os.environ.get("LEGENDADOR_KEY_FILE") or CONFIG.get("gemini_key_
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_TARGET = "pt-PT"
 DEFAULT_ASR = "gemini"
-GEMINI_ASR_MAX_BYTES = 14_000_000   # WAV 16k mono ≈ 7 min; acima disso usa Whisper local
+GEMINI_ASR_DIRECT_MAX_S = 60.0      # até 60 s: um só pedido WAV inline
+GEMINI_ASR_CHUNK_S = 90.0           # acima disso: blocos de ~90 s em MP3, cortados em pausas
 BATCH_SIZE = 30
 
 TARGET_LABEL = {
@@ -387,32 +388,11 @@ Regras:
 - Não escrevas mais nada antes ou depois do JSON.'''
 
 
-def transcribe_wav_gemini(wav: Path, model: str = DEFAULT_MODEL, source_lang: str = "ja",
-                          target_lang: str = "pt-PT", context: str = ""):
-    """Gemini ouve o áudio e devolve diretamente falas no idioma-alvo com timestamps (sem Whisper)."""
-    t0 = time.time()
-    raw = wav.read_bytes()
-    if len(raw) > GEMINI_ASR_MAX_BYTES:
-        raise RuntimeError("WAV com %.1f MB excede o limite do modo Gemini (%d MB); usar Whisper local." % (len(raw) / 1e6, GEMINI_ASR_MAX_BYTES // 1_000_000))
-    with wave.open(str(wav), "rb") as f:
-        dur = f.getnframes() / float(f.getframerate())
-    prompt = _gemini_asr_prompt(source_lang, target_lang, context)
-    parts = [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(raw).decode()}}, {"text": prompt}]
-    data = None
-    last_err = None
-    for attempt in range(2):
-        try:
-            txt = gemini_generate(parts, model=model, temperature=0.1, max_tokens=4096, timeout=300)
-            data = _json_from_text(txt)
-            if isinstance(data, dict) and isinstance(data.get("falas"), list):
-                break
-            last_err = "JSON inválido do Gemini: " + txt[:220].replace("\n", " ")
-        except Exception as e:
-            last_err = str(e)[:300]
-            break
-        log("Gemini ASR: resposta inválida; nova tentativa…")
+def _parse_gemini_falas(txt, dur):
+    """Converte a resposta JSON do Gemini em [(inicio, fim, texto)] relativo ao áudio enviado."""
+    data = _json_from_text(txt)
     if not isinstance(data, dict) or not isinstance(data.get("falas"), list):
-        raise RuntimeError(last_err or "Gemini não devolveu falas.")
+        raise ValueError("JSON inválido do Gemini: " + txt[:220].replace("\n", " "))
     raw_f = []
     for item in data["falas"]:
         if not isinstance(item, dict):
@@ -428,18 +408,118 @@ def transcribe_wav_gemini(wav: Path, model: str = DEFAULT_MODEL, source_lang: st
         a = max(0.0, min(dur, a)); b = max(0.0, min(dur, b))
         if b <= a:
             b = min(dur, a + 0.5)
-        raw_f.append((a, b, text))
+        if b > a:
+            raw_f.append((a, b, text))
     raw_f.sort(key=lambda x: (x[0], x[1]))
+    return raw_f
+
+
+def _gemini_audio_call(parts, dur, model, timeout=300, tries=2):
+    """Envia um pedido de áudio ao Gemini e devolve falas relativas ao início desse áudio."""
+    last_err = None
+    for attempt in range(tries):
+        try:
+            txt = gemini_generate(parts, model=model, temperature=0.1, max_tokens=4096, timeout=timeout)
+            vals = _parse_gemini_falas(txt, dur)
+            if vals:
+                return vals
+            last_err = RuntimeError("Gemini não devolveu falas.")
+        except Exception as e:
+            last_err = e
+        if attempt + 1 < tries:
+            log("Gemini ASR: resposta inválida (%s); nova tentativa…" % str(last_err)[:160])
+            time.sleep(2)
+    raise last_err or RuntimeError("Gemini ASR falhou.")
+
+
+def _choose_chunk_bounds(audio, sr=16000, target=GEMINI_ASR_CHUNK_S, min_tail=20.0):
+    """Escolhe fronteiras de blocos nos pontos mais silenciosos perto de cada alvo de ~90 s."""
+    import numpy as np
+    dur = len(audio) / float(sr)
+    bounds = [0.0]
+    prev = 0.0
+    t = target
+    while dur - t > min_tail:
+        lo = max(prev + 25.0, t - 18.0)
+        hi = min(dur - 5.0, t + 18.0)
+        if hi <= lo:
+            break
+        w = int(0.25 * sr)
+        s = int(lo * sr); e = int(hi * sr)
+        seg = audio[s:e]
+        n = len(seg) // w
+        if n <= 0:
+            break
+        rms = np.sqrt(np.mean(seg[:n * w].reshape(n, w) ** 2, axis=1))
+        i = int(np.argmin(rms))
+        b = (s + i * w + w / 2.0) / sr
+        if b <= prev + 20.0:
+            b = t
+        b = round(min(max(b, prev + 20.0), dur), 3)
+        bounds.append(b)
+        prev = b
+        t = b + target
+    bounds.append(round(dur, 3))
+    return bounds
+
+
+def transcribe_wav_gemini(wav: Path, model: str = DEFAULT_MODEL, source_lang: str = "ja",
+                          target_lang: str = "pt-PT", context: str = ""):
+    """Gemini ouve o áudio e devolve falas no idioma-alvo com timestamps (sem Whisper).
+
+    Até 60 s: um só pedido WAV inline. Acima disso: blocos de ~90 s em MP3, cortados
+    nos pontos mais silenciosos perto de cada alvo, para os timestamps não derraparem.
+    """
+    t0 = time.time()
+    import numpy as np
+    with wave.open(str(wav), "rb") as f:
+        dur = f.getnframes() / float(f.getframerate())
+    prompt = _gemini_asr_prompt(source_lang, target_lang, context)
+
+    if dur <= GEMINI_ASR_DIRECT_MAX_S:
+        raw = wav.read_bytes()
+        parts = [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(raw).decode()}}, {"text": prompt}]
+        rel = _gemini_audio_call(parts, dur, model, timeout=300)
+        vals = [(a, b, text) for a, b, text in rel]
+        chunks_info = []
+    else:
+        audio = read_wav16k(wav)
+        bounds = _choose_chunk_bounds(audio)
+        vals = []
+        chunks_info = []
+        with tempfile.TemporaryDirectory(prefix="legendador_chunks_") as td:
+            for ci in range(len(bounds) - 1):
+                s, e = bounds[ci], bounds[ci + 1]
+                cwav = Path(td) / ("c%02d.wav" % ci)
+                cmp3 = Path(td) / ("c%02d.mp3" % ci)
+                # corta o WAV com precisão de amostra e codifica em MP3 pequeno (24 kbps mono 16 kHz)
+                run([tool_path("ffmpeg"), "-y", "-v", "error", "-ss", "%.3f" % s, "-t", "%.3f" % (e - s),
+                     "-i", str(wav), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(cwav)], timeout=120)
+                run([tool_path("ffmpeg"), "-y", "-v", "error", "-i", str(cwav), "-ac", "1", "-ar", "16000",
+                     "-c:a", "libmp3lame", "-b:a", "24k", str(cmp3)], timeout=120)
+                b64 = base64.b64encode(cmp3.read_bytes()).decode()
+                parts = [{"inlineData": {"mimeType": "audio/mpeg", "data": b64}}, {"text": prompt}]
+                log("Gemini ASR: bloco %d/%d (%.1f–%.1f s)…" % (ci + 1, len(bounds) - 1, s, e))
+                rel = _gemini_audio_call(parts, e - s, model, timeout=300)
+                for a, b, text in rel:
+                    vals.append((min(dur, a + s), min(dur, b + s), text))
+                chunks_info.append({"inicio": round(s, 2), "fim": round(e, 2), "falas": len(rel)})
+                try:
+                    cwav.unlink(); cmp3.unlink()
+                except Exception:
+                    pass
+        vals.sort(key=lambda x: (x[0], x[1]))
+
     entries = []
-    for a, b, text in raw_f:
+    for a, b, text in vals:
         entries.append({"idx": len(entries) + 1, "start_ms": int(round(a * 1000)),
                         "end_ms": int(round(b * 1000)), "text": text})
     if not entries:
         raise RuntimeError("Gemini não devolveu nenhuma fala legível.")
     secs = time.time() - t0
-    log("Gemini ASR %s: %d falas em %.1fs (áudio %.1fs)" % (model, len(entries), secs, dur))
+    log("Gemini ASR %s: %d falas em %.1fs (áudio %.1fs, %d blocos)" % (model, len(entries), secs, dur, max(1, len(chunks_info))))
     return entries, {"model": model, "language": source_lang, "duration_s": round(dur, 2), "seconds": round(secs, 2),
-                     "falas": len(entries)}
+                     "falas": len(entries), "blocos": chunks_info or 1}
 
 
 def _prompt_for(batch, target, glossary, context, prev, only_missing=False, source_lang="ja"):
