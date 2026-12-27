@@ -44,3 +44,14 @@ O script usa por defeito `gemini-3.1-flash-lite`, `temperature: 0.2`, `maxOutput
 - Não há promessa de custo zero se mudares para um modelo pago ou ativares faturação num projeto: verifica o painel do AI Studio. O script não usa APIs pagas.
 - Se não houver chave: a via embutida continua a funcionar; para fallback, pede ao utilizador para criar a chave e guardá-la em ficheiro (não colares no chat).
 - Alternativas sem Internet: modelos locais via Ollama (ex.: Hy-MT2 1.8B) — testado só o Ollama instalado, não integrado nesta versão; a via embutida é sempre primeira.
+
+## Quando o áudio já é português (PT-BR → PT-PT)
+
+Se o vídeo tiver dublagem em português do Brasil, **não** uses o prompt de tradução JP→PT: passa `--source-lang pt-BR` (ou `pt`) em `legendar --mode transcribe`, ou `--source-lang pt-BR` em `traduzir`. O Whisper corre com `language=pt` e o Gemini recebe um prompt de **adaptação**:
+
+- “És editor profissional de legendas de português do Brasil para português europeu (PT-PT).”
+- “Adapta cada fala para PT-PT natural, idiomático e conciso — não deixes brasileirismos, mas mantém o sentido, os nomes próprios, os honoríficos, o registo e quem fala.”
+- “Usa formas europeias quando soar natural (tu/te/ti, vocês/vosso, ‘com vontade de’ em vez de ‘a fim de’, ‘miúdo/puto’ em vez de ‘moleque’ quando adequado). Se já estiver natural, mantém.”
+- Continua a devolver `[id] tradução`; os tempos são os do Whisper e podem ser afinados com word timestamps.
+
+Testado num clipe de 30 s de Sakamoto Days (PT-BR): 6 entradas PT-PT, ~3 s de Gemini, sem avisos. O texto final e os tempos estão em `testes-e-resultados.md` §7.

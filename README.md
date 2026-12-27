@@ -8,7 +8,7 @@ Repositório: <https://github.com/Joelcfn/legendador-pt>
 Skill para **legendar vídeos em português europeu (PT-PT)** pelo caminho mais barato, rápido e fiel possível:
 
 1. **Legenda oficial embutida no vídeo** (PT-PT/PT-BR) → extração instantânea, qualidade humana, sem rede.
-2. Se não existir → **Whisper local** transcreve o áudio japonês e o **Gemini 3.1 Flash Lite grátis** (Google AI Studio) traduz para PT-PT natural.
+2. Se não existir → **Whisper local** transcreve o áudio japonês e o **Gemini 3.1 Flash Lite grátis** (Google AI Studio) traduz para PT-PT natural. Se o áudio já for português (ex.: dublagem PT-BR), o mesmo pipeline **transcreve e adapta para PT-PT** com `--source-lang pt-BR`.
 3. Gera um `.srt` pronto para o **DaVinci Resolve** — e ajuda a alinhá-lo quando a timeline é um excerto.
 
 > Custo zero: nenhuma API paga. O Whisper corre no teu PC; no fallback só o texto das legendas vai para o Gemini.
@@ -20,6 +20,7 @@ Skill para **legendar vídeos em português europeu (PT-PT)** pelo caminho mais 
 | Vídeo de 23:45 com legenda PT-PT oficial embutida | **301 entradas em ~0,5 s**, qualidade humana |
 | Áudio japonês de 60 s sem legenda PT | **4 falas em 10,3 s** via MCP (Whisper 8,6 s + Gemini) |
 | Tradução JP→PT-PT no Gemini 3.1 Flash Lite | ~2,5 s por lote de 4 falas; PT-PT natural |
+| Clipe de 30 s, áudio PT-BR (Sakamoto Days E01, 116,5–146,5 s) | **6 entradas PT-PT**; 27,7 s Whisper + ~3 s Gemini; margem das legendas ajustada ao letreiro “APOSENTADORIA” |
 | Timeline Resolve como excerto | `00:00:15:19` = **15,79 s**, não 15 min — alinhamento obrigatório |
 
 Mais medições e armadilhas em [`references/testes-e-resultados.md`](references/testes-e-resultados.md).
@@ -81,7 +82,10 @@ python scripts/legendador.py legendar "D:\videos\episodio.mkv" --target pt-PT --
 # 3) fallback forçado, só um trecho de 30–90 s
 python scripts/legendador.py legendar "D:\videos\episodio.mkv" --mode transcribe --start 30 --end 90
 
-# 4) traduzir um SRT existente
+# 4) áudio já em português (dublagem PT-BR) → adaptar a PT-PT
+python scripts/legendador.py legendar "D:\videos\episodio_pt-br.mp4" --mode transcribe --source-lang pt-BR --target pt-PT
+
+# 5) traduzir um SRT existente
 python scripts/legendador.py traduzir "legenda.ja.srt" --target pt-PT --out "legenda.pt-PT.srt"
 ```
 

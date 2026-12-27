@@ -230,7 +230,8 @@ def choose_audio_stream(streams: list[dict], audio_track: int | None, source_lan
         if audio_track >= len(aud):
             raise ValueError("audio_track=%d inválido; há %d faixas de áudio." % (audio_track, len(aud)))
         return aud[audio_track]
-    want = {"ja": "jpn", "pt": "por", "en": "eng"}.get((source_lang or "ja").lower())
+    sl = (source_lang or "ja").lower()
+    want = "por" if sl.startswith("pt") else {"ja": "jpn", "en": "eng"}.get(sl)
     for s in aud:
         if want and (s.get("tags", {}) or {}).get("language", "").lower() == want:
             return s
@@ -326,13 +327,27 @@ def gemini_call(prompt: str, model: str = DEFAULT_MODEL, timeout: int = 240, ret
     raise last or RuntimeError("Gemini falhou")
 
 
-def _prompt_for(batch, target, glossary, context, prev, only_missing=False):
+def _prompt_for(batch, target, glossary, context, prev, only_missing=False, source_lang="ja"):
     lab = TARGET_LABEL.get(target, "português europeu (PT-PT)")
-    head = [
-        "És tradutor profissional de japonês para %s, especializado em legendas de anime." % lab,
-        "Traduz cada fala de forma natural, idiomática e concisa — NÃO literal. Mantém nomes próprios japoneses e honoríficos quando existirem; adapta expressões, gírias, interjeições e o registo (informal/formal) ao contexto. Usa português europeu autêntico (PT-PT), não português do Brasil.",
-        "Devolve APENAS linhas no formato [id] tradução, pela mesma ordem, uma linha por entrada. Não expliques nada; não uses Markdown. Mantém cada tradução curta (idealmente até ~80 caracteres).",
-    ]
+    if str(source_lang or "").lower().startswith("pt"):
+        # O áudio já está em português (ex.: dublagem PT-BR). Isto é adaptação, não tradução de japonês.
+        if target == "pt-PT":
+            head = [
+                "És editor profissional de legendas de português do Brasil para português europeu (PT-PT).",
+                "Recebes a transcrição de um áudio já em português (normalmente PT-BR). Adapta cada fala para PT-PT natural, idiomático e conciso — NÃO deixes brasileirismos, mas mantém o sentido, os nomes próprios, os honoríficos, o registo e quem fala. Usa formas europeias quando soar natural (tu/te/ti, vocês/vosso, 'com vontade de' em vez de 'a fim de', 'miúdo/puto' em vez de 'moleque' quando adequado). Se uma fala já estiver natural em PT-PT, mantém-na. Não acrescentes informação.",
+                "Devolve APENAS linhas no formato [id] tradução, pela mesma ordem, uma linha por entrada. Não expliques nada; não uses Markdown. Mantém cada tradução curta (idealmente até ~80 caracteres).",
+            ]
+        else:
+            head = [
+                "És revisor profissional de legendas em português. Recebes a transcrição de um áudio em português e limpas apenas o essencial (repetições involuntárias, pontuação), mantendo exatamente o sentido e a variante pedida (%s)." % lab,
+                "Devolve APENAS linhas no formato [id] tradução, pela mesma ordem, uma linha por entrada. Não expliques nada; não uses Markdown. Mantém cada linha curta.",
+            ]
+    else:
+        head = [
+            "És tradutor profissional de japonês para %s, especializado em legendas de anime." % lab,
+            "Traduz cada fala de forma natural, idiomática e concisa — NÃO literal. Mantém nomes próprios japoneses e honoríficos quando existirem; adapta expressões, gírias, interjeições e o registo (informal/formal) ao contexto. Usa português europeu autêntico (PT-PT), não português do Brasil.",
+            "Devolve APENAS linhas no formato [id] tradução, pela mesma ordem, uma linha por entrada. Não expliques nada; não uses Markdown. Mantém cada tradução curta (idealmente até ~80 caracteres).",
+        ]
     if context:
         head.append("Contexto da cena/série: " + context.replace("\n", " "))
     if glossary:
@@ -365,7 +380,8 @@ def _parse_numbered(text, expected):
     return res
 
 
-def translate_entries(entries: list[dict], target="pt-PT", model=DEFAULT_MODEL, context="", glossary="", batch_size=BATCH_SIZE):
+def translate_entries(entries: list[dict], target="pt-PT", model=DEFAULT_MODEL, context="", glossary="",
+                      batch_size=BATCH_SIZE, source_lang="ja"):
     """Traduz entradas (já com idx global 1..N). Devolve (novas_entradas, avisos)."""
     target = normalize_target(target)
     if target not in ("pt-PT", "pt-BR"):
@@ -383,7 +399,7 @@ def translate_entries(entries: list[dict], target="pt-PT", model=DEFAULT_MODEL, 
     prev = []
     for bi, batch in enumerate(batches, 1):
         log("Gemini %s: lote %d/%d (%d falas)…" % (model, bi, len(batches), len(batch)))
-        p = _prompt_for(batch, target, glossary, context, prev)
+        p = _prompt_for(batch, target, glossary, context, prev, source_lang=source_lang)
         try:
             txt = gemini_call(p, model=model)
         except Exception as e:
@@ -396,7 +412,7 @@ def translate_entries(entries: list[dict], target="pt-PT", model=DEFAULT_MODEL, 
         missing = [e for e in batch if e["idx"] not in got]
         if missing:
             log("Faltam %d ids (%s); nova tentativa focada…" % (len(missing), [e["idx"] for e in missing][:8]))
-            p2 = _prompt_for(missing, target, glossary, context, prev)
+            p2 = _prompt_for(missing, target, glossary, context, prev, source_lang=source_lang)
             try:
                 txt2 = gemini_call(p2, model=model)
                 got.update(_parse_numbered(txt2, [e["idx"] for e in missing]))
@@ -461,14 +477,15 @@ def legendar(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: 
     with tempfile.TemporaryDirectory(prefix="legendador_") as td:
         wav = Path(td) / "audio16k.wav"
         extract_audio(video, wav, aud["index"], start_s, end_s)
-        ents, info = transcribe_wav(wav, whisper_model=whisper_model, language=source_lang, hint=context[:200])
+        whisper_lang = "pt" if str(source_lang).lower().startswith("pt") else source_lang
+        ents, info = transcribe_wav(wav, whisper_model=whisper_model, language=whisper_lang, hint=context[:200])
     if offset:
         for e in ents:
             e["start_ms"] += offset; e["end_ms"] += offset
     ja_path = out_dir / ("%s.%s.srt" % (stem, source_lang))
     write_srt(ents, ja_path, wrap=False)
 
-    tx, warns = translate_entries(ents, target=target, model=gemini_model, context=context, glossary=glossary)
+    tx, warns = translate_entries(ents, target=target, model=gemini_model, context=context, glossary=glossary, source_lang=source_lang)
     warnings.extend(warns)
     out = write_srt(tx, out_dir / ("%s.%s.srt" % (stem, target)), wrap=True)
     result = {"ok": True, "modo": "whisper+gemini", "video": str(video), "target": target,
@@ -482,13 +499,14 @@ def legendar(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: 
 
 
 def traduzir_srt(srt_path: str, target_lang: str = "pt-PT", out_path: str | None = None,
-                 gemini_model: str = DEFAULT_MODEL, context: str = "", glossary: str = "") -> dict:
+                 gemini_model: str = DEFAULT_MODEL, context: str = "", glossary: str = "",
+                 source_lang: str = "ja") -> dict:
     t0 = time.time(); src = Path(srt_path).expanduser()
     if not src.exists():
         raise FileNotFoundError(str(src))
     entries = read_srt(src)
     target = normalize_target(target_lang)
-    tx, warns = translate_entries(entries, target=target, model=gemini_model, context=context, glossary=glossary)
+    tx, warns = translate_entries(entries, target=target, model=gemini_model, context=context, glossary=glossary, source_lang=source_lang)
     out = Path(out_path) if out_path else src.with_name(src.stem + "." + target + ".srt")
     write_srt(tx, out, wrap=True)
     return {"ok": True, "modo": "traducao-gemini", "srt": str(out),
@@ -546,10 +564,11 @@ def run_mcp():
 
     @srv.tool(name="traduzir_srt")
     def mcp_traduzir_srt(srt_path: str, target_lang: str = "pt-PT", out_path: str = "",
-                         gemini_model: str = DEFAULT_MODEL, context: str = "", glossary: str = "") -> dict:
+                         gemini_model: str = DEFAULT_MODEL, context: str = "", glossary: str = "",
+                         source_lang: str = "ja") -> dict:
         """Traduz um .srt existente (japonês → PT-PT/PT-BR) com o Gemini gratuito, mantendo os tempos.
         Devolve o caminho do novo SRT e estatísticas."""
-        args = ["traduzir", srt_path, "--target", target_lang, "--gemini-model", gemini_model]
+        args = ["traduzir", srt_path, "--target", target_lang, "--gemini-model", gemini_model, "--source-lang", source_lang]
         if out_path:
             args += ["--out", out_path]
         if context:
@@ -581,7 +600,8 @@ def main(argv=None):
     t = sub.add_parser("traduzir", help="traduz um SRT existente"); t.add_argument("srt")
     t.add_argument("--target", default="pt-PT"); t.add_argument("--out", default=None)
     t.add_argument("--gemini-model", default=DEFAULT_MODEL); t.add_argument("--context", default=""); t.add_argument("--glossary", default="")
-    t.set_defaults(func=lambda a: traduzir_srt(a.srt, target_lang=a.target, out_path=a.out, gemini_model=a.gemini_model, context=a.context, glossary=a.glossary))
+    t.add_argument("--source-lang", default="ja")
+    t.set_defaults(func=lambda a: traduzir_srt(a.srt, target_lang=a.target, out_path=a.out, gemini_model=a.gemini_model, context=a.context, glossary=a.glossary, source_lang=a.source_lang))
 
     sub.add_parser("mcp", help="servidor MCP stdio")
     args = ap.parse_args(argv)

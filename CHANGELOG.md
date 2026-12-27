@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.0] — 2026-12-27
+
+### Adicionado
+- **Áudio já em português:** `--source-lang pt-BR` (ou `pt`) transcreve o áudio em `pt` e adapta PT-BR → PT-PT com prompt próprio, em vez de o tratar como japonês.
+- `traduzir`/`traduzir_srt` aceitam `--source-lang` (para adaptar SRT PT-BR → PT-PT).
+
+### Testado
+- Sakamoto Days T1 EP1, clipe de 30 s (116,5–146,5 s), áudio PT-BR: 6 entradas PT-PT; tempos corrigidos por word timestamps; margem inferior subida para não tapar o letreiro “APOSENTADORIA”.
+- `--source-lang pt-BR`: Whisper `small` em `pt` (27,7 s para 30 s de áudio, carga fria), adaptação Gemini em ~3 s.
+- `--mode auto` continua a preferir legenda embutida quando existe; testado 301 entradas em ~0,5 s.
+
 ## [1.0.0] — 2026-12-26
 
 Primeira versão pública da skill **legendador-pt**.

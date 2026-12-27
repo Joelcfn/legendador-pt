@@ -72,3 +72,26 @@ Conclusão: **linhas numeradas, sem JSON schema**; `gemini-3.1-flash-lite`. Um l
 - MCP no Windows com outro terminal/ambiente (o teste foi no DSH e num cliente MCP Python direto).
 
 Os ficheiros de mídia/legendas usados nos testes **não** estão neste repositório (conteúdo de terceiros e dados do utilizador).
+
+## 7) Teste de 27/12/2026 — áudio já em português (PT-BR → PT-PT)
+
+Caso real: `Sakamoto Days - T1 EP.1 - 720p.mp4` (1280×720, 23,976 fps, ~25 min, **sem legendas embutidas**, uma única faixa de áudio `und` detectada como **português do Brasil**).
+
+- O ficheiro **não** tinha áudio japonês; o Whisper detetou `pt` com confiança 1.0. Portanto, não se aplicou tradução JP→PT: correu `--mode transcribe --source-lang pt-BR --target pt-PT`.
+- Corte escolhido: **116,5 → 146,5 s** do original (30,0 s; narração de abertura completa terminada em “Aposentou-se.”). O clipe final tem 30,071 s, 7,2 MB, H.264/AAC 720p.
+- Whisper `small` (CPU, `language=pt`): 27,7 s (inclui carga fria; `language_probability=1.0`).
+- Gemini 3.1 Flash Lite: adaptação PT-BR→PT-PT em ~3 s; 0 avisos.
+- O VAD devolveu blocos largos (ex.: “Se aposentou.” de 19,3 a 30,05 s). Os tempos foram refeitos com `word_timestamps=True` sobre o áudio original:
+
+| # | Tempo no clipe | Texto PT-PT final |
+|---|---|---|
+| 1 | 0,35–2,80 s | Chamava-se Taro Sakamoto. |
+| 2 | 6,45–7,75 s | Ele foi o mais forte. |
+| 3 | 7,78–10,98 s | Era temido por todos os malfeitores, sem exceção. |
+| 4 | 11,10–14,80 s | E não havia assassino algum que não o admirasse. |
+| 5 | 15,75–17,90 s | Porém, certo dia... |
+| 6 | 28,95–30,00 s | Aposentou-se. |
+
+- A pausa entre “Porém, certo dia...” e “Aposentou-se.” é do áudio original (~11 s). Em PT-PT, “Se aposentou” (ordem PT-BR) passou a “Aposentou-se.”; não se mostrou “Se...” sozinho durante a pausa.
+- **QC visual:** na primeira render das legendas queimadas, “Aposentou-se.” ficava por cima do letreiro já embutido **“APOSENTADORIA”**. A margem inferior do ASS foi subida de 30 → 90 px; a nova render ficou legível, com “Aposentou-se.” acima do letreiro. Frames revistos em 1,5 / 9,5 / 29,4 s.
+- Saídas: clipe limpo `.mp4`, versão `_legendado.mp4`, `.pt-PT.srt`, `.pt-PT.ass` e transcrição PT-BR original. Os ficheiros de mídia não são publicados no repositório.
