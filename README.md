@@ -5,6 +5,8 @@
 
 Repositório: <https://github.com/Joelcfn/legendador-pt>
 
+> **Windows — queres só o BAT?** → [`LEGENDAR.bat`](LEGENDAR.bat) · [descarregar a release v1.3.1 (zip + BAT)](https://github.com/Joelcfn/legendador-pt/releases/tag/v1.3.1) · [como usar](#usar-o-legendar-bat-windows-sem-dsh)
+
 Skill para **legendar vídeos em português europeu (PT-PT)** pelo caminho mais barato, rápido e fiel possível:
 
 1. **Legenda oficial embutida no vídeo** (PT-PT/PT-BR) → extração instantânea, qualidade humana, sem rede.
@@ -19,6 +21,7 @@ Skill para **legendar vídeos em português europeu (PT-PT)** pelo caminho mais 
 |---|---|
 | Vídeo de 23:45 com legenda PT-PT oficial embutida | **301 entradas em ~0,5 s**, qualidade humana |
 | Clipe de 30 s, áudio PT-BR — **Gemini a ouvir** (novo modo por omissão) | **6,58 s** no total; 7 falas; apanhou 2 falas que o Whisper+VAD perdeu; versão final com QC: **8 entradas PT-PT** |
+| **Episódio completo (25:06) via `LEGENDAR.bat`** — PT-BR→PT-PT | **17 blocos · 89,4 s · 201 falas · 0 avisos**, SRT ordenado até 1425 s |
 | Áudio japonês de 60 s sem legenda PT — modo Whisper+Gemini | **4 falas em 10,3 s** via MCP (Whisper 8,6 s + Gemini) |
 | Tradução JP→PT-PT no Gemini 3.1 Flash Lite | ~2,5 s por lote de 4 falas; PT-PT natural |
 | Clipe de 30 s, áudio PT-BR — modo Whisper+Gemini anterior | 6 entradas (VAD perdeu falas); 27,7 s Whisper + ~3 s Gemini |
@@ -150,3 +153,29 @@ O Resolve free não permite scripting externo (é só Studio); a importação é
 ## Licença
 
 MIT — ver [`LICENSE`](LICENSE).
+
+## Estrutura do repositório
+
+```text
+legendador-pt/
+├── LEGENDAR.bat              ← Windows: arrastar o vídeo; menu; SRT + pergunta MP4
+├── SKILL.md                  ← skill do DeepSeek Harness
+├── README.md                 ← este ficheiro
+├── CHANGELOG.md              ← versões (atual: 1.3.1)
+├── LICENSE                   ← MIT
+├── requirements.txt          ← faster-whisper, mcp
+├── scripts/
+│   ├── legendador.py         ← CLI + MCP (embutida → Gemini; blocos de 90 s)
+│   └── queimar.py            ← SRT → ASS → MP4 legendado (ffmpeg/libass)
+├── references/
+│   ├── davinci-resolve.md    ← importar, in-point, alinhar excertos, QC
+│   ├── gemini-gratis.md      ← chave, modelos, limites, ASR em blocos
+│   └── testes-e-resultados.md← medições e bugs corrigidos
+├── mcp/
+│   ├── README.md             ← usar o legendador via MCP no DSH
+│   └── cordis.patch.example.yml
+├── examples/exemplo_pt-PT.srt
+└── assets/icon.svg
+```
+
+**Releases:** <https://github.com/Joelcfn/legendador-pt/releases> — o zip inclui o repo completo; `LEGENDAR.bat` também vai em anexo separado.
