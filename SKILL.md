@@ -1,12 +1,12 @@
 ---
 name: legendador-pt
-description: "Cria legendas em português para vídeos e DaVinci Resolve. Extrai primeiro as legendas PT-PT/PT-BR oficiais já embutidas no vídeo (instantâneo e qualidade humana); se não existirem, transcreve o áudio japonês com Whisper local e traduz para português europeu natural com o Gemini gratuito do Google AI Studio — ou, se o áudio já estiver em português (ex.: dublagem PT-BR), adapta-o para PT-PT. Gera um .srt alinhado e ajuda a importá-lo no Resolve. Usar para legendar anime/vídeos, traduzir SRT/legendas e preparar legendas para DaVinci."
-whenToUse: "Pedidos para legendar, transcrever ou traduzir um vídeo/áudio para PT-PT ou PT-BR; importar, alinhar ou ajustar legendas no DaVinci Resolve; extrair legendas oficiais de MKV/MP4; usar o MCP legendador; escolher entre legenda embutida, Whisper local e Gemini grátis."
+description: "Cria legendas em português para vídeos e DaVinci Resolve. Extrai primeiro as legendas PT-PT/PT-BR oficiais já embutidas no vídeo (instantâneo e qualidade humana); se não existirem, o Gemini gratuito do Google AI Studio ouve o áudio e devolve PT-PT natural com timestamps — incluindo tradução do japonês ou adaptação de dublagem PT-BR para PT-PT. Fallback local com Whisper. Gera um .srt alinhado e ajuda a importá-lo no Resolve. Usar para legendar anime/vídeos, traduzir SRT/legendas e preparar legendas para DaVinci."
+whenToUse: "Pedidos para legendar, transcrever ou traduzir um vídeo/áudio para PT-PT ou PT-BR; importar, alinhar ou ajustar legendas no DaVinci Resolve; extrair legendas oficiais de MKV/MP4; usar o MCP legendador; escolher entre legenda embutida, Gemini a ouvir o áudio e Whisper local."
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   language: "pt-PT"
   tested_on: "Windows 11; Python 3.14.2; faster-whisper 1.2.1; Gemini 3.1 Flash Lite (Google AI Studio, tier gratuito); DaVinci Resolve 21 free; 2026-12-25/27"
-  result: "301 entradas PT-PT oficiais extraídas em 0,5 s; fallback de 60 s de áudio → 4 falas em 10,3 s"
+  result: "301 entradas PT-PT oficiais em 0,5 s; 30 s de áudio PT-BR → 8 falas PT-PT em 6,6 s (Gemini a ouvir, com QC)"
 ---
 
 # Legendador PT — legendas grátis para vídeo e DaVinci Resolve
@@ -19,13 +19,15 @@ Skill para gerar legendas em **português europeu (PT-PT)** — e opcionalmente 
 
 - extrai-se em **menos de 1 s**, sem rede e sem custo;
 - a qualidade é humana (nomes, termos e piadas corretos);
-- **não é preciso Whisper nem Gemini**.
+- **não é preciso ASR nem Gemini**.
 
 O `--mode auto` já faz esta escolha. Nunca comeces por transcrever/traduzir se o vídeo tiver a legenda no idioma pedido. Só se não houver legenda PT é que passas ao fallback:
 
-**Whisper local (áudio japonês) → Gemini 3.1 Flash Lite grátis (Google AI Studio) → PT-PT natural.**
+**Modo por omissão (`--asr gemini`): o Gemini 3.1 Flash Lite grátis ouve o áudio e devolve as falas já em PT-PT natural, com timestamps.** Se o áudio for japonês, transcreve e traduz numa só chamada; se já for português (por exemplo dublagem PT-BR), passa `--source-lang pt-BR` e o Gemini faz a adaptação PT-BR → PT-PT.
 
-**Áudio já em português?** Se o vídeo tiver uma dublagem em português (por exemplo PT-BR), passa `--source-lang pt-BR` com `--mode transcribe`. O Whisper transcreve em `pt` e o Gemini faz **adaptação PT-BR → PT-PT** (não finge que é japonês). Mantém os nomes e o sentido; usa formas europeias quando for natural. Não há legenda PT embutida para extrair neste caso.
+**Fallback local (`--asr whisper`):** Whisper local transcreve e o Gemini traduz/adapta o texto. O script usa-o automaticamente se o Gemini falhar, se não houver chave ou se o áudio exceder ~7 min (limite de envio inline). O Whisper+VAD pode perder falas suaves/curtas — no teste de Sakamoto Days perdeu “Tudo certinho aí?” e “Ele se apaixonou perdidamente.”; o Gemini apanhou-as. Prefere `--asr gemini` e revê sempre o texto contra o áudio.
+
+Não há legenda PT embutida neste caso.
 
 ## Fluxo de trabalho
 
@@ -41,10 +43,10 @@ Os comandos abaixo assumem a pasta desta skill como diretório atual. Usa sempre
    ```powershell
    python scripts/legendador.py legendar "<video.mkv>" --target pt-PT --json
    ```
-   O JSON diz `modo`: `embutida` (via rápida), `whisper+gemini` (fallback) ou `traducao-gemini`. Devolve `srt`, `entradas`, `segundos` e `avisos`.
+   O JSON diz `modo`: `embutida` (via rápida), `gemini-audio` (o Gemini ouviu), `whisper+gemini` (Whisper local + Gemini texto) ou `traducao-gemini`. Também traz `asr`. Devolve `srt`, `entradas`, `segundos` e `avisos`.
 
    - **`modo=embutida`** → termina aqui; confirma o número de entradas e lê as primeiras linhas do `.srt`.
-   - **Sem legenda PT** → o mesmo comando cai no fallback; para forçar: `--mode transcribe`. Para pedir PT-BR: `--target pt-BR`.
+   - **Sem legenda PT** → o mesmo comando cai no fallback (Gemini a ouvir por omissão); para forçar: `--mode transcribe`; para forçar Whisper local: `--asr whisper`. Para pedir PT-BR: `--target pt-BR`.
    - **Nome inválido/ambíguo?** não “corrijas” nomes próprios sem contexto; usa o glossário ou pergunta.
 
 3. **DaVinci Resolve** — ver `references/davinci-resolve.md`:
@@ -65,13 +67,15 @@ Os comandos abaixo assumem a pasta desta skill como diretório atual. Usa sempre
 |---|---|
 | `--mode auto` | (omissão) legenda embutida primeiro; fallback apenas se não existir |
 | `--mode embed` | só legenda embutida; falha se não existir |
-| `--mode transcribe` | força Whisper local + Gemini (mesmo havendo legenda embutida) |
+| `--mode transcribe` | força transcrição/tradução (mesmo havendo legenda embutida) |
+| `--asr gemini` | **omissão**: o Gemini ouve o áudio (até ~7 min) e devolve o texto final PT-PT com tempos; também traduz JP→PT ou adapta PT-BR→PT-PT |
+| `--asr whisper` | Whisper local transcreve; o Gemini traduz/adapta o texto (privacidade do áudio; também é o fallback automático) |
 | `--target pt-PT` | PT-PT por omissão; `pt-BR` também suportado |
 | `--out-dir <pasta>` | pasta de saída; omissão: `scripts/saida/` |
 | `--audio-track N` | -1/omissão = escolhe a faixa japonesa; 0,1… = índice entre as faixas de áudio |
-| `--source-lang ja` | idioma do áudio para o Whisper: `ja` (omissão) ou `pt`/`pt-BR` quando o áudio já é português; `pt-BR` ativa a adaptação PT-BR→PT-PT |
+| `--source-lang ja` | idioma do áudio: `ja` (omissão) ou `pt`/`pt-BR` quando o áudio já é português; `pt-BR` ativa a adaptação PT-BR→PT-PT no prompt |
 | `--whisper-model small` | modelo faster-whisper; `small` está testado e é rápido; modelos maiores exigem download |
-| `--gemini-model gemini-3.1-flash-lite` | modelo de tradução; não mudar às cegas (ver `references/gemini-gratis.md`) |
+| `--gemini-model gemini-3.1-flash-lite` | modelo que ouve/traduz; não mudar às cegas (ver `references/gemini-gratis.md`) |
 | `--context "..."` | nomes/personagens/contexto da série; melhora a tradução natural |
 | `--glossary "A=B; C=D"` | glossário de nomes/termos; também lê `scripts/glossario.txt` |
 | `--start 30 --end 90` | **só no fallback**: processa apenas um trecho (em segundos) — a legenda embutida é sempre extraída completa |
@@ -87,7 +91,7 @@ python scripts/legendador.py mcp          # servidor MCP stdio (ferramentas lege
 
 - Python 3.10+ (testado em 3.14) e `pip install -r requirements.txt` (`faster-whisper`, `mcp`).
 - `ffmpeg`/`ffprobe` no `PATH` **ou** no `config.json` (`ffmpeg_dir`).
-- Modelo Whisper (`small` por omissão) na cache; o primeiro uso descarrega-o (~460 MB em CTranslate2).
+- Modelo Whisper (`small` por omissão) na cache **só se usares `--asr whisper`/fallback**; o primeiro uso descarrega-o (~460 MB em CTranslate2).
 - **Gemini grátis:** uma chave do Google AI Studio (sem cartão). Guarda-a fora do repo em
   `%USERPROFILE%\.config\legendador\gemini_api_key.txt` ou define `GEMINI_API_KEY`.
   **Nunca peças ao utilizador para colar a chave no chat, nunca a imprimas e nunca a comites.**
@@ -113,15 +117,16 @@ Variáveis equivalentes: `LEGENDADOR_FFMPEG_DIR`, `LEGENDADOR_WHISPER_CACHE`,
 
 - **`00:00:15:19` no Resolve é 15 s e 19 frames**, não 15 minutos. Confirma sempre `Duration` em frames e o fps antes de assumir a duração. Um excerto de 379 frames a 24 fps tem 15,79 s.
 - **In-point:** se o V1 começa num frame `In` do vídeo, o tempo no timeline é `t_source − In/fps`. Legendas oficiais de um episódio de 23:45 não podem ser importadas tal como estão para um excerto de 15,79 s. Alinha primeiro (ver `references/davinci-resolve.md`).
+- **Gemini a ouvir é a via preferida:** em Sakamoto Days E01 (30 s, PT-BR), o Gemini apanhou duas falas que o Whisper+VAD perdeu e devolveu timestamps bons. Para narração com pausas, confirma os tempos; se a pausa partir uma expressão, adapta a frase inteira em vez de mutilar a gramática. Limite atual do ASR inline: ~14 MB de WAV 16 kHz mono (≈7 min); acima disso cai para Whisper.
 - **`faster-whisper` + PyAV 19:** passar o caminho do áudio diretamente pode dar `TypeError: metadata_errors`. O script já contorna: extrai WAV 16 kHz mono com ffmpeg e passa um array numpy (`wave` + numpy).
 - **Subprocessos dentro do MCP:** herdam o `stdin` do protocolo e podem bloquear (ffmpeg/ffprobe 300 s, etc.). O script usa `stdin=subprocess.DEVNULL` em todos os subprocessos — não remover.
 - **Modelo Gemini:** em 2026-12, `gemini-2.5-flash` dava 404 a contas novas; `gemini-3.5-flash` era lento (thinking) e `gemini-3.1-flash-lite` traduziu bem em ~2,5 s. Não uses `responseMimeType`/`responseSchema` só para JSON: no teste demorou 77 s; linhas numeradas `[01] ...` são rápidas. O script já o faz.
 - **Tradução literal não serve.** O prompt já pede PT-PT natural, idiomático e curto; mantém nomes e honoríficos. Se houver legenda oficial, usa-a — é melhor que qualquer modelo.
 - **Áudio já em português:** não uses o prompt de japonês. `--source-lang pt-BR` ativa o prompt de adaptação PT-BR→PT-PT; se o texto já estiver em PT-PT, basta revisão mínima. Diz sempre ao utilizador que o áudio é português, não japonês.
-- **Tempos do VAD podem ser largos.** Em narração com pausas (ex.: “Se… [11 s] …aposentou.”), o VAD pode juntar a frase num bloco de 10 s. Usa `word_timestamps=True` (fora do script) ou ajusta à mão pelo áudio; não deixes uma legenda de 10 s se há pausa. Se a pausa partir uma expressão, adapta a frase inteira para o tempo final em vez de mutilar a gramática (ex.: “Se aposentou” → “Aposentou-se.”).
+- **Tempos do VAD podem ser largos e omissos.** Em narração com pausas, o VAD pode juntar a frase num bloco de 10 s e saltar falas baixas; o Gemini tende a apanhá-las. Revê sempre: o que ouvires no áudio tem de estar nas legendas.
 - **Texto no ecrã:** verifica se o vídeo já tem letreiros queimados no fundo (ex.: “APOSENTADORIA”); nesse caso sobe a margem inferior das legendas para não as sobrepor.
 - **Free tier tem limites** (pedidos/minuto). O script faz novas tentativas com espera; se falhar, comunica o erro e não inventes traduções.
-- **Privacidade:** no fallback, só o texto das legendas é enviado ao Gemini; o áudio fica local (Whisper). A via embutida não usa rede.
+- **Privacidade:** no modo por omissão (`--asr gemini`) o **áudio do clipe é enviado ao Google/Gemini**; no `--asr whisper` só o texto segue para o Gemini e o áudio fica local; a via embutida não usa rede. Diz sempre ao utilizador qual foi usado.
 - **Não alteres a timeline do Resolve** sem pedido: primeira escolha é criar track nova; preserva ST1 e o resto.
 
 ## Ficheiros desta skill
@@ -138,6 +143,6 @@ Variáveis equivalentes: `LEGENDADOR_FFMPEG_DIR`, `LEGENDADOR_WHISPER_CACHE`,
 ## Critério de pronto
 
 - `.srt` existe, é UTF-8, timestamps ordenados e entradas conferidas;
-- modo indicado: `embutida` (sem rede) ou `whisper+gemini` (fallback, com avisos);
+- modo indicado: `embutida` (sem rede), `gemini-audio` (Gemini ouviu) ou `whisper+gemini` (fallback, com avisos);
 - para Resolve: track nova/alinhamento confirmados e nada existente apagado sem autorização;
 - custo zero: nunca foi usada uma API paga nem mostrada uma chave.

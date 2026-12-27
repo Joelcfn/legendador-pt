@@ -40,14 +40,24 @@ O script usa por defeito `gemini-3.1-flash-lite`, `temperature: 0.2`, `maxOutput
 ## Limites e resiliência
 
 - O tier gratuito tem limites de pedidos/minuto e tokens; não há SLA. Em picos podes levar 429: o script espera e tenta de novo; se persistir, informa o utilizador em vez de inventar.
-- Envias apenas **texto das legendas** no fallback. O áudio nunca sai do PC (Whisper local). A via da legenda oficial embutida **não usa rede**.
+- **Modo por omissão (`--asr gemini`): o áudio do clipe (WAV 16 kHz) é enviado ao Gemini** e o modelo devolve as falas em PT-PT com tempos. No `--asr whisper`, só o texto das legendas segue para o Gemini e o áudio fica local. A via da legenda oficial embutida **não usa rede**. Informa o utilizador do que é enviado.
 - Não há promessa de custo zero se mudares para um modelo pago ou ativares faturação num projeto: verifica o painel do AI Studio. O script não usa APIs pagas.
 - Se não houver chave: a via embutida continua a funcionar; para fallback, pede ao utilizador para criar a chave e guardá-la em ficheiro (não colares no chat).
 - Alternativas sem Internet: modelos locais via Ollama (ex.: Hy-MT2 1.8B) — testado só o Ollama instalado, não integrado nesta versão; a via embutida é sempre primeira.
 
+## Gemini a ouvir o áudio (ASR direto)
+
+O modo por omissão `--asr gemini` manda o WAV 16 kHz mono como `inlineData` (`audio/wav`) ao `gemini-3.1-flash-lite` e pede um JSON `{"falas":[{"inicio":0.35,"fim":2.8,"texto":"..."}]}` já em PT-PT. Vantagens verificadas:
+
+- apanhou falas baixas/curtas que o Whisper+VAD perdeu (“Tudo certinho aí?”, “Ele se apaixonou perdidamente.”);
+- devolveu timestamps diretamente (foram depois afinados no QC);
+- numa chamada de 30 s: 17,5 s na primeira leitura manual; no script final, **6,58 s no total** (7 falas) e só 1 pedido.
+
+Limites: o envio inline fica limitado a ~14 MB de WAV (≈7 min); acima disso o script usa Whisper. Para episódios completos, corta em clipes ou usa `--asr whisper`. Revisa sempre as falas contra o áudio e os nomes próprios; o modelo pode variar pontuação (“Porém, certo dia,” vs “Porém, certo dia...”) e escolhas de vocabulário (“Reformou-se.” vs “Aposentou-se.”).
+
 ## Quando o áudio já é português (PT-BR → PT-PT)
 
-Se o vídeo tiver dublagem em português do Brasil, **não** uses o prompt de tradução JP→PT: passa `--source-lang pt-BR` (ou `pt`) em `legendar --mode transcribe`, ou `--source-lang pt-BR` em `traduzir`. O Whisper corre com `language=pt` e o Gemini recebe um prompt de **adaptação**:
+Se o vídeo tiver dublagem em português do Brasil, **não** uses o prompt de tradução JP→PT: passa `--source-lang pt-BR` (ou `pt`). No modo por omissão é o próprio Gemini que ouve e devolve já em PT-PT; no fallback (`--asr whisper`) o Whisper corre com `language=pt` e o Gemini recebe um prompt de **adaptação**:
 
 - “És editor profissional de legendas de português do Brasil para português europeu (PT-PT).”
 - “Adapta cada fala para PT-PT natural, idiomático e conciso — não deixes brasileirismos, mas mantém o sentido, os nomes próprios, os honoríficos, o registo e quem fala.”

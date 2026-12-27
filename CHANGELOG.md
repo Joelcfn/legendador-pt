@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0] — 2026-12-27
+
+### Adicionado
+- **Gemini ASR (novo modo por omissão):** `--asr gemini` envia o áudio do clipe (WAV 16 kHz, inline até ~14 MB / ≈7 min) ao `gemini-3.1-flash-lite` e recebe diretamente as falas em PT-PT com timestamps, em JSON. Traduz JP→PT e adapta PT-BR→PT-PT na mesma chamada.
+- `--asr whisper` força o modo local anterior (Whisper + Gemini texto); é também o fallback automático se o Gemini falhar, não houver chave ou o áudio for longo.
+- `modo: "gemini-audio"`, `asr` e `asr_info` no resultado JSON; parâmetro `asr` no MCP.
+
+### Testado (Sakamoto Days E01, clipe 30 s, áudio PT-BR)
+- `--asr gemini` por omissão: **6,58 s no total, 7 falas**, sem avisos.
+- O Gemini apanhou duas falas que o Whisper+VAD tinha perdido: “Tudo certinho aí?” e “Ele se apaixonou perdidamente.”.
+- Versão final com QC manual: 8 entradas PT-PT; “Tudo certinho aí?” → “Está tudo bem por aí?”; “Se aposentou” → “Aposentou-se.”.
+
 ## [1.1.0] — 2026-12-27
 
 ### Adicionado

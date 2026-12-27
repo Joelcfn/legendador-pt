@@ -21,6 +21,7 @@ A chave Gemini é lida de %USERPROFILE%\\.config\\legendador\\gemini_api_key.txt
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -49,6 +50,8 @@ WHISPER_CACHE = Path(os.environ.get("LEGENDADOR_WHISPER_CACHE") or CONFIG.get("w
 KEY_FILE = Path(os.environ.get("LEGENDADOR_KEY_FILE") or CONFIG.get("gemini_key_file") or (Path.home() / ".config" / "legendador" / "gemini_api_key.txt"))
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_TARGET = "pt-PT"
+DEFAULT_ASR = "gemini"
+GEMINI_ASR_MAX_BYTES = 14_000_000   # WAV 16k mono ≈ 7 min; acima disso usa Whisper local
 BATCH_SIZE = 30
 
 TARGET_LABEL = {
@@ -296,10 +299,11 @@ def gemini_key() -> str:
     raise RuntimeError("Sem chave Gemini. Cria uma em https://aistudio.google.com/app/apikey e guarda-a em %s (ou define GEMINI_API_KEY)." % KEY_FILE)
 
 
-def gemini_call(prompt: str, model: str = DEFAULT_MODEL, timeout: int = 240, retries: int = 4) -> str:
+def gemini_generate(parts: list, model: str = DEFAULT_MODEL, temperature: float = 0.2,
+                    max_tokens: int = 4096, timeout: int = 240, retries: int = 4) -> str:
     key = gemini_key()
-    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 4096}}
+    body = {"contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens}}
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
     url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % model
     last = None
@@ -325,6 +329,111 @@ def gemini_call(prompt: str, model: str = DEFAULT_MODEL, timeout: int = 240, ret
             log("Gemini erro temporário (%s); nova tentativa em %ds" % (str(last)[:180], wait))
             time.sleep(wait)
     raise last or RuntimeError("Gemini falhou")
+
+
+def gemini_call(prompt: str, model: str = DEFAULT_MODEL, timeout: int = 240, retries: int = 4) -> str:
+    return gemini_generate([{"text": prompt}], model=model, timeout=timeout, retries=retries)
+
+
+def _json_from_text(txt: str):
+    """Extrai o primeiro objeto JSON de uma resposta (mesmo com ```json ... ```)."""
+    m = re.search(r"\{.*\}", txt, re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except Exception:
+        return None
+
+
+def _gemini_asr_prompt(source_lang: str, target_lang: str, context: str = "") -> str:
+    target = normalize_target(target_lang)
+    lab = TARGET_LABEL.get(target, "português europeu (PT-PT)")
+    sl = str(source_lang or "ja").lower()
+    if sl.startswith("pt"):
+        origem = "português do Brasil (PT-BR)" if "br" in sl else "português"
+        head = ("Ouve este áudio com atenção. O áudio está em %s. Devolve as falas já em %s natural, "
+                "idiomático e conciso — adapta brasileirismos sem mudar o sentido, os nomes próprios, "
+                "os honoríficos nem quem fala. Usa formas europeias quando soar natural (tu/te/ti, "
+                "vocês/vosso, 'com vontade de' em vez de 'a fim de', 'miúdo/puto' em vez de 'moleque' "
+                "quando adequado). Se uma fala já estiver natural em PT-PT, mantém-na." % (origem, lab))
+    elif sl.startswith("en"):
+        head = ("Ouve este áudio com atenção. O áudio está em inglês. Traduz cada fala para %s natural, "
+                "idiomático e conciso — NÃO literal —, mantendo nomes próprios e o registo." % lab)
+    else:
+        head = ("Ouve este áudio com atenção. O áudio está em japonês. Traduz cada fala para %s natural, "
+                "idiomático e conciso — NÃO literal —, mantendo nomes próprios japoneses e honoríficos; "
+                "adapta expressões e registo ao contexto." % lab)
+    extra = ""
+    if context:
+        extra = "\nContexto da cena/série: " + context.replace("\n", " ")
+    return head + extra + '''
+
+Devolve APENAS um objeto JSON válido, sem markdown nem comentários, exatamente com esta forma:
+{"falas":[{"inicio":0.35,"fim":2.8,"texto":"..."}]}
+
+Regras:
+- inicio e fim em segundos, relativos ao início DESTE áudio (0 = início do ficheiro).
+- Tempos precisos, a partir do áudio. Não uses blocos longos que incluam silêncios; se a frase tiver uma pausa longa, divide em duas entradas.
+- Cada entrada deve ter texto completo e natural; nunca cortes uma frase a meio.
+- Mantém nomes próprios e formas de tratamento. Texto curto: idealmente até 80 caracteres, no máximo 2 linhas.
+- Não inventes falas nem transcrevas música/efeitos que não sejam fala.
+- Não escrevas mais nada antes ou depois do JSON.'''
+
+
+def transcribe_wav_gemini(wav: Path, model: str = DEFAULT_MODEL, source_lang: str = "ja",
+                          target_lang: str = "pt-PT", context: str = ""):
+    """Gemini ouve o áudio e devolve diretamente falas no idioma-alvo com timestamps (sem Whisper)."""
+    t0 = time.time()
+    raw = wav.read_bytes()
+    if len(raw) > GEMINI_ASR_MAX_BYTES:
+        raise RuntimeError("WAV com %.1f MB excede o limite do modo Gemini (%d MB); usar Whisper local." % (len(raw) / 1e6, GEMINI_ASR_MAX_BYTES // 1_000_000))
+    with wave.open(str(wav), "rb") as f:
+        dur = f.getnframes() / float(f.getframerate())
+    prompt = _gemini_asr_prompt(source_lang, target_lang, context)
+    parts = [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(raw).decode()}}, {"text": prompt}]
+    data = None
+    last_err = None
+    for attempt in range(2):
+        try:
+            txt = gemini_generate(parts, model=model, temperature=0.1, max_tokens=4096, timeout=300)
+            data = _json_from_text(txt)
+            if isinstance(data, dict) and isinstance(data.get("falas"), list):
+                break
+            last_err = "JSON inválido do Gemini: " + txt[:220].replace("\n", " ")
+        except Exception as e:
+            last_err = str(e)[:300]
+            break
+        log("Gemini ASR: resposta inválida; nova tentativa…")
+    if not isinstance(data, dict) or not isinstance(data.get("falas"), list):
+        raise RuntimeError(last_err or "Gemini não devolveu falas.")
+    raw_f = []
+    for item in data["falas"]:
+        if not isinstance(item, dict):
+            continue
+        try:
+            a = float(item.get("inicio", item.get("inicio_seg", item.get("start", 0))))
+            b = float(item.get("fim", item.get("fim_seg", item.get("end", 0))))
+        except Exception:
+            continue
+        text = " ".join(str(item.get("texto", item.get("text", ""))).split()).strip()
+        if not text:
+            continue
+        a = max(0.0, min(dur, a)); b = max(0.0, min(dur, b))
+        if b <= a:
+            b = min(dur, a + 0.5)
+        raw_f.append((a, b, text))
+    raw_f.sort(key=lambda x: (x[0], x[1]))
+    entries = []
+    for a, b, text in raw_f:
+        entries.append({"idx": len(entries) + 1, "start_ms": int(round(a * 1000)),
+                        "end_ms": int(round(b * 1000)), "text": text})
+    if not entries:
+        raise RuntimeError("Gemini não devolveu nenhuma fala legível.")
+    secs = time.time() - t0
+    log("Gemini ASR %s: %d falas em %.1fs (áudio %.1fs)" % (model, len(entries), secs, dur))
+    return entries, {"model": model, "language": source_lang, "duration_s": round(dur, 2), "seconds": round(secs, 2),
+                     "falas": len(entries)}
 
 
 def _prompt_for(batch, target, glossary, context, prev, only_missing=False, source_lang="ja"):
@@ -432,7 +541,7 @@ def legendar(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: 
              out_dir: str | None = None, audio_track: int | None = None, source_lang: str = "ja",
              whisper_model: str = "small", gemini_model: str = DEFAULT_MODEL, context: str = "",
              glossary: str = "", start_s: float | None = None, end_s: float | None = None,
-             strict_embedded: bool = False) -> dict:
+             strict_embedded: bool = False, asr: str = DEFAULT_ASR) -> dict:
     t0 = time.time()
     target = normalize_target(target_lang)
     if not str(video_path).strip():
@@ -471,27 +580,51 @@ def legendar(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: 
         if target == "en":
             raise RuntimeError("Sem legenda EN embutida; a tradução automática só suporta pt-PT/pt-BR.")
 
-    # 2) transcrição + tradução
+    # 2) transcrição (Gemini ouve o áudio por omissão; Whisper local como fallback) + tradução/adapt.
     aud = choose_audio_stream(streams, audio_track, source_lang)
     offset = int(round((start_s or 0) * 1000))
+    asr_mode = (asr or DEFAULT_ASR).lower()
+    asr_used = "whisper"
     with tempfile.TemporaryDirectory(prefix="legendador_") as td:
         wav = Path(td) / "audio16k.wav"
         extract_audio(video, wav, aud["index"], start_s, end_s)
-        whisper_lang = "pt" if str(source_lang).lower().startswith("pt") else source_lang
-        ents, info = transcribe_wav(wav, whisper_model=whisper_model, language=whisper_lang, hint=context[:200])
+        if asr_mode == "gemini":
+            try:
+                ents, info = transcribe_wav_gemini(wav, model=gemini_model, source_lang=source_lang,
+                                                    target_lang=target, context=context)
+                asr_used = "gemini"
+            except Exception as e:
+                msg = "Gemini ASR falhou (%s); usei Whisper local." % str(e)[:200]
+                warnings.append(msg)
+                log(msg)
+        if asr_used != "gemini":
+            whisper_lang = "pt" if str(source_lang).lower().startswith("pt") else source_lang
+            ents, info = transcribe_wav(wav, whisper_model=whisper_model, language=whisper_lang, hint=context[:200])
     if offset:
         for e in ents:
             e["start_ms"] += offset; e["end_ms"] += offset
+    if asr_used == "gemini":
+        # O Gemini já devolve o texto no idioma-alvo (PT-PT/PT-BR); não se traduz outra vez.
+        tx = [dict(e) for e in ents]
+        out = write_srt(tx, out_dir / ("%s.%s.srt" % (stem, target)), wrap=True)
+        result = {"ok": True, "modo": "gemini-audio", "asr": "gemini", "video": str(video), "target": target,
+                  "srt": str(out), "entradas": len(tx),
+                  "audio_stream_index": aud["index"], "audio_lang": (aud.get("tags", {}) or {}).get("language", ""),
+                  "asr_info": info, "gemini_model": gemini_model, "segundos": round(time.time() - t0, 2),
+                  "avisos": warnings, "primeiras": [e["text"] for e in tx[:4]]}
+        (out_dir / ("%s.legendador.json" % stem)).write_text(json.dumps({k: v for k, v in result.items() if k != "primeiras"}, ensure_ascii=False, indent=2), encoding="utf-8")
+        log("Feito (Gemini áudio): %s (%d entradas, %.1fs)" % (out, len(tx), time.time() - t0))
+        return result
     ja_path = out_dir / ("%s.%s.srt" % (stem, source_lang))
     write_srt(ents, ja_path, wrap=False)
 
     tx, warns = translate_entries(ents, target=target, model=gemini_model, context=context, glossary=glossary, source_lang=source_lang)
     warnings.extend(warns)
     out = write_srt(tx, out_dir / ("%s.%s.srt" % (stem, target)), wrap=True)
-    result = {"ok": True, "modo": "whisper+gemini", "video": str(video), "target": target,
+    result = {"ok": True, "modo": "whisper+gemini", "asr": "whisper", "video": str(video), "target": target,
               "srt": str(out), "srt_original": str(ja_path), "entradas": len(tx),
               "audio_stream_index": aud["index"], "audio_lang": (aud.get("tags", {}) or {}).get("language", ""),
-              "whisper": info, "gemini_model": gemini_model, "segundos": round(time.time() - t0, 2),
+              "asr_info": info, "whisper": info, "gemini_model": gemini_model, "segundos": round(time.time() - t0, 2),
               "avisos": warnings, "primeiras": [e["text"] for e in tx[:4]]}
     (out_dir / ("%s.legendador.json" % stem)).write_text(json.dumps({k: v for k, v in result.items() if k != "primeiras"}, ensure_ascii=False, indent=2), encoding="utf-8")
     log("Feito: %s (%d entradas, %.1fs)" % (out, len(tx), time.time() - t0))
@@ -538,16 +671,18 @@ def run_mcp():
 
     @srv.tool()
     def legendar_video(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: str = "auto",
-                       out_dir: str = "", audio_track: int = -1, source_lang: str = "ja",
+                       out_dir: str = "", audio_track: int = -1, source_lang: str = "ja", asr: str = DEFAULT_ASR,
                        whisper_model: str = "small", gemini_model: str = DEFAULT_MODEL,
                        context: str = "", glossary: str = "", start_s: float = 0, end_s: float = 0) -> dict:
         """Gera um .srt em português para um vídeo (ou extrai a legenda PT-PT oficial embutida, se existir).
-        mode: auto (embutida primeiro), embed (só embutida) ou transcribe (Whisper+Gemini).
+        mode: auto (embutida primeiro), embed (só embutida) ou transcribe (transcrição+tradução).
+        asr: gemini (omissão; o Gemini ouve o áudio e devolve PT-PT direto) ou whisper (local).
         out_dir vazio = pasta ./saida. audio_track: -1 = automático (japonês); 0..N = índice entre as faixas de áudio.
         start_s/end_s (0 = não usar) permitem testar só um trecho no fallback; a legenda embutida é extraída completa.
         Devolve o caminho do SRT e estatísticas."""
         args = ["legendar", video_path, "--target", target_lang, "--mode", mode,
-                "--source-lang", source_lang, "--whisper-model", whisper_model, "--gemini-model", gemini_model, "--json"]
+                "--source-lang", source_lang, "--asr", asr,
+                "--whisper-model", whisper_model, "--gemini-model", gemini_model, "--json"]
         if out_dir:
             args += ["--out-dir", out_dir]
         if audio_track is not None and audio_track >= 0:
@@ -584,15 +719,16 @@ def run_mcp():
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Legendador PT — legendas PT-PT para DaVinci Resolve")
     sub = ap.add_subparsers(dest="cmd")
-    p = sub.add_parser("legendar", help="gera .srt (embutida primeiro; senão Whisper+Gemini)")
+    p = sub.add_parser("legendar", help="gera .srt (embutida primeiro; senão Gemini a ouvir o áudio, fallback Whisper)")
     p.add_argument("video", nargs="?", default=DEFAULT_VIDEO)
     p.add_argument("--target", default="pt-PT"); p.add_argument("--mode", default="auto", choices=["auto", "embed", "transcribe"])
     p.add_argument("--out-dir", default=None); p.add_argument("--audio-track", type=int, default=None)
     p.add_argument("--source-lang", default="ja"); p.add_argument("--whisper-model", default="small")
+    p.add_argument("--asr", default=DEFAULT_ASR, choices=["gemini", "whisper"])
     p.add_argument("--gemini-model", default=DEFAULT_MODEL); p.add_argument("--context", default="")
     p.add_argument("--glossary", default=""); p.add_argument("--start", type=float, default=None)
     p.add_argument("--end", type=float, default=None); p.add_argument("--strict-embedded", action="store_true")
-    p.add_argument("--json", action="store_true"); p.set_defaults(func=lambda a: legendar(a.video, target_lang=a.target, mode=a.mode, out_dir=a.out_dir, audio_track=a.audio_track, source_lang=a.source_lang, whisper_model=a.whisper_model, gemini_model=a.gemini_model, context=a.context, glossary=a.glossary, start_s=a.start, end_s=a.end, strict_embedded=a.strict_embedded))
+    p.add_argument("--json", action="store_true"); p.set_defaults(func=lambda a: legendar(a.video, target_lang=a.target, mode=a.mode, out_dir=a.out_dir, audio_track=a.audio_track, source_lang=a.source_lang, asr=a.asr, whisper_model=a.whisper_model, gemini_model=a.gemini_model, context=a.context, glossary=a.glossary, start_s=a.start, end_s=a.end, strict_embedded=a.strict_embedded))
 
     s = sub.add_parser("streams", help="lista faixas do ficheiro"); s.add_argument("video", nargs="?", default=DEFAULT_VIDEO)
     s.set_defaults(func=lambda a: list_streams(a.video))

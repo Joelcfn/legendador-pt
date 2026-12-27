@@ -95,3 +95,23 @@ Caso real: `Sakamoto Days - T1 EP.1 - 720p.mp4` (1280×720, 23,976 fps, ~25 min,
 - A pausa entre “Porém, certo dia...” e “Aposentou-se.” é do áudio original (~11 s). Em PT-PT, “Se aposentou” (ordem PT-BR) passou a “Aposentou-se.”; não se mostrou “Se...” sozinho durante a pausa.
 - **QC visual:** na primeira render das legendas queimadas, “Aposentou-se.” ficava por cima do letreiro já embutido **“APOSENTADORIA”**. A margem inferior do ASS foi subida de 30 → 90 px; a nova render ficou legível, com “Aposentou-se.” acima do letreiro. Frames revistos em 1,5 / 9,5 / 29,4 s.
 - Saídas: clipe limpo `.mp4`, versão `_legendado.mp4`, `.pt-PT.srt`, `.pt-PT.ass` e transcrição PT-BR original. Os ficheiros de mídia não são publicados no repositório.
+
+> **Nota:** o resultado do §7 foi obtido com Whisper+VAD e ficou incompleto — o VAD perdeu duas falas. A versão corrigida, só com Gemini a ouvir, está no §8.
+
+## 8) Teste de 27/12/2026 — Gemini a ouvir o áudio (novo modo por omissão)
+
+O utilizador pediu para refazer o mesmo clipe de 30 s **só com Gemini**. Enviou-se o WAV 16 kHz mono do clipe como `inlineData` ao `gemini-3.1-flash-lite`, com prompt para ouvir e devolver PT-PT + timestamps em JSON (`falas[].inicio/fim/texto`). **Nenhum Whisper foi usado para gerar o texto desta versão.**
+
+- 1.ª leitura (30 s de áudio): 17,5 s; devolveu 7 falas (11,28 s de narração + pausa + falas novas).
+- O Gemini incluiu duas falas que o Whisper+VAD tinha cortado:
+  - “Tudo certinho aí?” (~20–22 s; Aoi a cumprimentar Sakamoto);
+  - “Ele se apaixonou perdidamente.” (~24,5–28 s).
+- Leituras focadas (18–24,5 s e 24–30 s; ~1,2–16,7 s): 3 leituras concordaram em “Tudo certinho aí?”; a narração foi confirmada como “Ele se apaixonou perdidamente.” e “Se aposentou.”.
+- O “Huh?” (~18,2 s) é interjeição/onomatopeia e não foi legendado.
+- Texto final PT-PT: “Chamado” → “Chamava-se”; “Tudo certinho aí?” → “Está tudo bem por aí?”; “Ele se apaixonou” → “Ele apaixonou-se”; “Se aposentou” → “Aposentou-se”.
+- Tempos finais: 0,35–2,80; 6,45–7,75; 7,78–10,98; 11,10–14,80; 15,75–17,90; 20,05–22,10; 24,55–27,95; 28,90–29,95 s (8 entradas; QC manual para separar frases e a pausa).
+- **Script (novo `--asr gemini` por omissão):** clipe de 30 s → **6,58 s no total**, 7 falas, 0 avisos; o texto do modelo foi revisto no QC (o script devolve “Chamado…”, “Ele era o mais forte.”, “Reformou-se.”; a entrega final usa as formas revistas).
+- QC visual: frames em 9,5 / 21,0 / 26,5 / 29,4 s; margem inferior 90 px para não tapar “APOSENTADORIA”.
+- Ficheiros finais (fora do repo): `Sakamoto_Days_E01_excerto_30s_legendado.mp4`, `.pt-PT.srt`, `.pt-PT.ass`, `preview_4frames.jpg`.
+
+**Conclusão:** para áudio PT-BR (e provavelmente JP), ouvir diretamente com o Gemini foi melhor que Whisper+VAD: apanhou falas baixas e deu tempos mais coerentes. O Whisper local fica como fallback (sem chave, falha do Gemini ou áudio > ~7 min).

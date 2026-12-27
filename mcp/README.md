@@ -14,7 +14,7 @@ Ferramentas expostas (namespace `legendador`):
 | `traduzir_srt` | traduz um `.srt` existente mantendo os tempos |
 | `listar_streams` | lista áudio/legendas/vídeo do ficheiro |
 
-Parâmetros principais de `legendar_video`: `video_path`, `target_lang` (`pt-PT`), `mode` (`auto`/`embed`/`transcribe`), `out_dir`, `audio_track` (`-1`=japonês), `source_lang` (`ja`; usar `pt-BR` se o áudio já for português), `start_s`, `end_s`, `context`, `glossary`.
+Parâmetros principais de `legendar_video`: `video_path`, `target_lang` (`pt-PT`), `mode` (`auto`/`embed`/`transcribe`), `asr` (`gemini` por omissão — o Gemini ouve o áudio; `whisper` local), `out_dir`, `audio_track` (`-1`=japonês), `source_lang` (`ja`; usar `pt-BR` se o áudio já for português), `start_s`, `end_s`, `context`, `glossary`.
 No DSH ficam disponíveis como `mcp__legendador__legendar_video`, etc.
 
 ## Opção A — bundle (recomendado, “set and forget”)
@@ -59,5 +59,5 @@ Ao guardar, o DSH avisa que vai executar um comando local. Confirma **só** se o
 
 - No script MCP, o trabalho pesado corre num subprocesso CLI com `stdin=subprocess.DEVNULL`; sem isso, `ffmpeg`/`ffprobe` herdavam o pipe do protocolo e bloqueavam.
 - Chaves nunca vão no bundle nem no repo; o filho lê `~/.config/legendador/gemini_api_key.txt` (ou `GEMINI_API_KEY`).
-- Timeout recomendado para a chamada: 30 min (`toolCallTimeoutMs: 1800000`) para vídeos longos; o fallback de 60 s de áudio leva ~10 s.
+- Timeout recomendado para a chamada: 30 min (`toolCallTimeoutMs: 1800000`) para vídeos longos; um clipe de 30 s com Gemini a ouvir leva ~7 s no total.
 - A chave do `config.json` local (`default_video`) só existe no PC de origem; no repo é tudo genérico.
