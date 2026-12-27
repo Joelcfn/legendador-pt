@@ -100,6 +100,7 @@ if not defined TGT (
 set "OUTDIR=%~dp1"
 if "%OUTDIR:~-1%"=="\" set "OUTDIR=%OUTDIR:~0,-1%"
 set "SRT=%OUTDIR%\%~n1.%TGT%.srt"
+set "TXT=%OUTDIR%\%~n1.%TGT%.LEIA-ME_DaVinci.txt"
 set "DOBURN=%~4"
 if defined DOBURN goto run
 
@@ -135,6 +136,7 @@ if not exist "%SRT%" (
 )
 echo.
 echo SRT criado: "%SRT%"
+if exist "%TXT%" echo LEIA-ME DaVinci: "%TXT%"
 
 if /I "%DOBURN%"=="s" goto burn
 if /I "%DOBURN%"=="sim" goto burn

@@ -3,7 +3,7 @@ name: legendador-pt
 description: "Cria legendas em português para vídeos e DaVinci Resolve. Extrai primeiro as legendas PT-PT/PT-BR oficiais já embutidas no vídeo (instantâneo e qualidade humana); se não existirem, o Gemini gratuito do Google AI Studio ouve o áudio e devolve PT-PT natural com timestamps — incluindo tradução do japonês ou adaptação de dublagem PT-BR para PT-PT. Inclui LEGENDAR.bat (arrastar o vídeo; só Gemini) e opção de queimar MP4. Usar para legendar anime/vídeos, traduzir SRT/legendas e preparar legendas para DaVinci."
 whenToUse: "Pedidos para legendar, transcrever ou traduzir um vídeo/áudio para PT-PT ou PT-BR; importar, alinhar ou ajustar legendas no DaVinci Resolve; extrair legendas oficiais de MKV/MP4; usar o MCP legendador; escolher entre legenda embutida, Gemini a ouvir o áudio e Whisper local."
 metadata:
-  version: "1.3.0"
+  version: "1.3.2"
   language: "pt-PT"
   tested_on: "Windows 11; Python 3.14.2; faster-whisper 1.2.1; Gemini 3.1 Flash Lite (Google AI Studio, tier gratuito); DaVinci Resolve 21 free; 2026-12-25/27"
   result: "301 entradas PT-PT oficiais em 0,5 s; 30 s de áudio PT-BR → 8 falas PT-PT em 6,6 s (Gemini a ouvir, com QC)"
@@ -53,6 +53,7 @@ Os comandos abaixo assumem a pasta desta skill como diretório atual. Usa sempre
 
 3. **DaVinci Resolve** — ver `references/davinci-resolve.md`:
    - o mais comum é importar o `.srt` para uma **track de subtítulos nova** acima do V1 (Media Pool → Importar legendas, ou arrastar o `.srt`);
+   - ao lado do SRT é criado automaticamente um **`<legenda>.LEIA-ME_DaVinci.txt`** com o vídeo, a legenda, nº de falas, modo usado, scripts e passos de importação — entrega-o juntamente com o SRT;
    - **não substituas nem apagues a track ST1 existente sem o pedido explícito do utilizador**;
    - se o projeto usa um **excerto** do vídeo (tempo de timeline menor que o vídeo), **não importes o SRT completo**: alinha-o ao in-point/duração da timeline primeiro;
    - o Resolve free não tem scripting externo (só Studio); a importação é manual ou por automação de interface. Não prometas um botão dentro do Resolve.
@@ -139,6 +140,7 @@ Variáveis equivalentes: `LEGENDADOR_FFMPEG_DIR`, `LEGENDADOR_WHISPER_CACHE`,
 | `scripts/legendador.py` | CLI + servidor MCP (`legendar`, `streams`, `traduzir`, `mcp`) |
 | `LEGENDAR.bat` | Windows: arrastar o vídeo → menu de idiomas → SRT + pergunta se queima MP4 (só Gemini) |
 | `scripts/queimar.py` | Queima um `.srt` num MP4 H.264/AAC com estilo legível (ffmpeg/libass), adaptado à resolução |
+| `*.LEIA-ME_DaVinci.txt` (automático) | Criado ao lado de cada SRT: nomes do vídeo/legenda, stats, scripts e guia de importação no Resolve |
 | `references/davinci-resolve.md` | importar legendas, alinhar excertos, in-point, QC |
 | `references/gemini-gratis.md` | chave gratuita, modelos testados, prompts, custos/limites |
 | `references/testes-e-resultados.md` | medições reais, falhas e correções |

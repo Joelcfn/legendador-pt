@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.2] — 2026-12-27
+
+### Adicionado
+- **`<legenda>.LEIA-ME_DaVinci.txt` automático:** criado ao lado de cada SRT pelo `legendar.py` (e portanto pelo `LEGENDAR.bat`). Contém o nome/caminho do vídeo, duração, nome do SRT, idioma, nº de falas, modo usado, primeira/última fala, caminho do MP4 legendado (se existir), data, passos de importação no DaVinci Resolve e os scripts usados (`legendador.py`, `queimar.py`, `LEGENDAR.bat`, link do repo).
+- `queimar.py` atualiza a linha do MP4 legendado no TXT quando o vídeo é queimado.
+- `examples/LEIA-ME_DaVinci.example.txt` — modelo sanitizado no repo.
+
+### Testado
+- BAT com 30 s e `s`: TXT criado (2163 bytes); linha do MP4 atualizada para `[já existe]` após queimar.
+- TXT gerado para o SRT completo (201 entradas) e para os SRT PT-PT/PT-BR do clipe de 30 s, todos ao lado dos respetivos SRT.
+
 ## [1.3.1] — 2026-12-27
 
 ### Corrigido

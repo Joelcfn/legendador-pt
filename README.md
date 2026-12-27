@@ -5,7 +5,7 @@
 
 Repositório: <https://github.com/Joelcfn/legendador-pt>
 
-> **Windows — queres só o BAT?** → [`LEGENDAR.bat`](LEGENDAR.bat) · [descarregar a release v1.3.1 (zip + BAT)](https://github.com/Joelcfn/legendador-pt/releases/tag/v1.3.1) · [como usar](#usar-o-legendar-bat-windows-sem-dsh)
+> **Windows — queres só o BAT?** → [`LEGENDAR.bat`](LEGENDAR.bat) · [descarregar a release v1.3.2 (zip + BAT)](https://github.com/Joelcfn/legendador-pt/releases/tag/v1.3.2) · [como usar](#usar-o-legendar-bat-windows-sem-dsh)
 
 Skill para **legendar vídeos em português europeu (PT-PT)** pelo caminho mais barato, rápido e fiel possível:
 
@@ -37,6 +37,7 @@ Mais medições e armadilhas em [`references/testes-e-resultados.md`](references
 | [`scripts/legendador.py`](scripts/legendador.py) | CLI + servidor MCP, sem caminhos pessoais |
 | [`LEGENDAR.bat`](LEGENDAR.bat) | Windows: arrastar o vídeo para cima → menu → `.srt` → pergunta se queima MP4 (só Gemini) |
 | [`scripts/queimar.py`](scripts/queimar.py) | Queima o `.srt` num MP4 com estilo adaptado à resolução (ffmpeg/libass) |
+| `…LEIA-ME_DaVinci.txt` (gerado automático) | Ao lado de cada SRT: vídeo, legenda, nº de falas, modo, scripts e passos de importação no Resolve — [exemplo](examples/LEIA-ME_DaVinci.example.txt) |
 | [`references/davinci-resolve.md`](references/davinci-resolve.md) | Importar, alinhar excertos, in-point, QC |
 | [`references/gemini-gratis.md`](references/gemini-gratis.md) | Chave gratuita do AI Studio, modelos testados, limites |
 | [`references/testes-e-resultados.md`](references/testes-e-resultados.md) | Medições, falhas e correções |
@@ -133,6 +134,8 @@ O script também é um servidor MCP stdio (`python scripts/legendador.py mcp`) c
 
 O Resolve free não permite scripting externo (é só Studio); a importação é manual ou via automação de interface. Não há botão “legendar” dentro do Resolve.
 
+Cada SRT gerado traz ao lado um **`<legenda>.LEIA-ME_DaVinci.txt`** com o nome do vídeo, da legenda, nº de falas, modo usado, caminho do MP4 legendado (se existir) e estes passos de importação. O `LEGENDAR.bat` e o `legendador.py` criam-no automaticamente; vê um [exemplo](examples/LEIA-ME_DaVinci.example.txt).
+
 ## Como funciona (resumo)
 
 - `streams`: lê as faixas com `ffprobe`.
@@ -174,8 +177,10 @@ legendador-pt/
 ├── mcp/
 │   ├── README.md             ← usar o legendador via MCP no DSH
 │   └── cordis.patch.example.yml
-├── examples/exemplo_pt-PT.srt
+├── examples/
+│   ├── exemplo_pt-PT.srt
+│   └── LEIA-ME_DaVinci.example.txt   ← modelo do TXT automático
 └── assets/icon.svg
 ```
 
-**Releases:** <https://github.com/Joelcfn/legendador-pt/releases> — o zip inclui o repo completo; `LEGENDAR.bat` também vai em anexo separado.
+**Releases:** <https://github.com/Joelcfn/legendador-pt/releases> — o zip inclui o repo completo; `LEGENDAR.bat` também vai em anexo separado. Versão atual: **v1.3.2**.

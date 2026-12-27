@@ -623,6 +623,76 @@ def translate_entries(entries: list[dict], target="pt-PT", model=DEFAULT_MODEL, 
 
 
 # --------------------------------------------------------------------------- pipeline principal
+REPO_URL = "https://github.com/Joelcfn/legendador-pt"
+
+
+def write_davinci_txt(video: Path, srt: Path, target: str, entries: list, mode: str) -> Path:
+    """Escreve um LEIA-ME_DaVinci.txt ao lado do SRT, ligado a este vídeo e legenda."""
+    srt = Path(srt); video = Path(video)
+    txt = Path(str(srt.with_suffix("")) + ".LEIA-ME_DaVinci.txt")
+    vdur = ""
+    try:
+        s = run([tool_path("ffprobe"), "-v", "error", "-show_entries", "format=duration",
+                 "-of", "default=nw=1:nk=1", video], timeout=30).strip()
+        if s:
+            sec = float(s.splitlines()[0]); vdur = "%02d:%02d:%05.2f" % (int(sec)//3600, (int(sec)%3600)//60, sec % 60)
+    except Exception:
+        pass
+    if mode == "embutida":
+        modo = "Legenda oficial já embutida no vídeo (sem IA, sem rede, extração ffmpeg)"
+    elif str(mode).startswith("gemini-audio"):
+        modo = "Gemini a ouvir o áudio diretamente (Google AI Studio, grátis" + (", em blocos de ~90 s" if "blocos" in str(mode) else "") + ")"
+    elif "whisper" in str(mode):
+        modo = "Whisper local a transcrever + Gemini no texto (fallback local)"
+    else:
+        modo = str(mode)
+    first = fmt_ms(entries[0]["start_ms"]) if entries else "?"
+    last = fmt_ms(entries[-1]["end_ms"]) if entries else "?"
+    bol = video.with_name(video.stem + "_legendado.mp4")
+    lines = [
+        "LEIA-ME — LEGENDAS PARA O DAVINCI RESOLVE",
+        "==========================================",
+        "Gerado automaticamente pelo Legendador PT (skill legendador-pt).",
+        "",
+        "VÍDEO: " + str(video),
+        "DURAÇÃO DO VÍDEO: " + (vdur or "?"),
+        "LEGENDA (SRT): " + str(srt),
+        "IDIOMA DA LEGENDA: " + target,
+        "ENTRADAS: %d" % len(entries),
+        "MODO: " + modo,
+        "PRIMEIRA FALA: " + first,
+        "ÚLTIMA FALA: " + last,
+        "VÍDEO JÁ LEGENDADO (opcional): " + str(bol) + ("  [já existe]" if bol.exists() else "  [não criado; escolhe 's' no LEGENDAR.bat para o gerar]"),
+        "GERADO EM: " + time.strftime("%d/%m/%Y %H:%M"),
+        "",
+        "COMO IMPORTAR NO DAVINCI RESOLVE (free)",
+        "---------------------------------------",
+        "1. Abre o projeto e a timeline na página Edit.",
+        "2. Guarda o projeto (Ctrl+S) e, se quiseres, faz uma cópia de segurança.",
+        "3. Media Pool → Importar legendas → escolhe o ficheiro SRT indicado acima.",
+        "   (alternativa: arrasta o .srt para a timeline, acima do V1)",
+        "4. Usa uma track de subtítulos NOVA (ex.: ST2). NÃO substituas nem apagues a ST1 existente sem querer.",
+        "5. Reproduz o início e confirma a primeira fala; confere o fim e as falas principais.",
+        "6. Se a timeline for um EXCERTO do vídeo, NÃO importes o SRT completo tal como está:",
+        "   alinha primeiro ao in-point do V1:  tempo_no_timeline = tempo_no_vídeo − (frame In / fps).",
+        "   Guia: references/davinci-resolve.md no repositório.",
+        "7. Se já existir o MP4 legendado acima, podes simplesmente abri-lo e usar esse vídeo.",
+        "",
+        "SCRIPTS DESTA PIPELINE",
+        "----------------------",
+        "- scripts/legendador.py — gera o SRT (legenda embutida → Gemini a ouvir → blocos de ~90 s)",
+        "- scripts/queimar.py — gera o MP4 com legendas queimadas (SRT → ASS → ffmpeg/libass)",
+        "- LEGENDAR.bat — Windows: arrasta o vídeo para cima; faz o SRT e pergunta se queima o MP4",
+        "- Repositório: " + REPO_URL,
+        "- Para repetir noutro vídeo: arrasta-o para LEGENDAR.bat (ou usa scripts/legendador.py).",
+        "",
+        "O script NÃO altera o projeto do Resolve; a importação é manual (o Resolve free não tem API de scripting).",
+        "",
+    ]
+    txt.write_text("\n".join(lines), encoding="utf-8-sig")
+    return txt
+
+
 def legendar(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: str = "auto",
              out_dir: str | None = None, audio_track: int | None = None, source_lang: str = "ja",
              whisper_model: str = "small", gemini_model: str = DEFAULT_MODEL, context: str = "",
@@ -652,8 +722,9 @@ def legendar(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: 
             out = out_dir / ("%s.%s.srt" % (stem, target))
             entries = extract_embedded(video, sub["index"], out)
             tags = sub.get("tags", {}) or {}
+            txtd = write_davinci_txt(video, out, target, entries, "embutida")
             result = {"ok": True, "modo": "embutida", "video": str(video), "target": target,
-                      "srt": str(out), "entradas": len(entries), "stream_index": sub["index"],
+                      "srt": str(out), "txt_davinci": str(txtd), "entradas": len(entries), "stream_index": sub["index"],
                       "stream_lang": tags.get("language", ""), "stream_title": tags.get("title", ""),
                       "duracao_s": round((entries[-1]["end_ms"]) / 1000.0, 1),
                       "segundos": round(time.time() - t0, 2), "avisos": warnings,
@@ -696,8 +767,10 @@ def legendar(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: 
         # O Gemini já devolve o texto no idioma-alvo (PT-PT/PT-BR); não se traduz outra vez.
         tx = [dict(e) for e in ents]
         out = write_srt(tx, out_dir / ("%s.%s.srt" % (stem, target)), wrap=True)
+        mode_txt = "gemini-audio (blocos)" if isinstance(info.get("blocos"), list) and len(info.get("blocos")) > 1 else "gemini-audio"
+        txtd = write_davinci_txt(video, out, target, tx, mode_txt)
         result = {"ok": True, "modo": "gemini-audio", "asr": "gemini", "video": str(video), "target": target,
-                  "srt": str(out), "entradas": len(tx),
+                  "srt": str(out), "txt_davinci": str(txtd), "entradas": len(tx),
                   "audio_stream_index": aud["index"], "audio_lang": (aud.get("tags", {}) or {}).get("language", ""),
                   "asr_info": info, "gemini_model": gemini_model, "segundos": round(time.time() - t0, 2),
                   "avisos": warnings, "primeiras": [e["text"] for e in tx[:4]]}
@@ -710,8 +783,9 @@ def legendar(video_path: str = DEFAULT_VIDEO, target_lang: str = "pt-PT", mode: 
     tx, warns = translate_entries(ents, target=target, model=gemini_model, context=context, glossary=glossary, source_lang=source_lang)
     warnings.extend(warns)
     out = write_srt(tx, out_dir / ("%s.%s.srt" % (stem, target)), wrap=True)
+    txtd = write_davinci_txt(video, out, target, tx, "whisper+gemini")
     result = {"ok": True, "modo": "whisper+gemini", "asr": "whisper", "video": str(video), "target": target,
-              "srt": str(out), "srt_original": str(ja_path), "entradas": len(tx),
+              "srt": str(out), "txt_davinci": str(txtd), "srt_original": str(ja_path), "entradas": len(tx),
               "audio_stream_index": aud["index"], "audio_lang": (aud.get("tags", {}) or {}).get("language", ""),
               "asr_info": info, "whisper": info, "gemini_model": gemini_model, "segundos": round(time.time() - t0, 2),
               "avisos": warnings, "primeiras": [e["text"] for e in tx[:4]]}

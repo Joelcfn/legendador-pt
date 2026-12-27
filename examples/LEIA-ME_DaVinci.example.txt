@@ -1,0 +1,37 @@
+LEIA-ME — LEGENDAS PARA O DAVINCI RESOLVE (EXEMPLO)
+==================================================
+Gerado automaticamente pelo Legendador PT (skill legendador-pt).
+
+VÍDEO: C:\videos\episodio.mp4
+DURAÇÃO DO VÍDEO: 00:25:05.65
+LEGENDA (SRT): C:\videos\episodio.pt-PT.srt
+IDIOMA DA LEGENDA: pt-PT
+ENTRADAS: 201
+MODO: Gemini a ouvir o áudio diretamente (Google AI Studio, grátis, em blocos de ~90 s)
+PRIMEIRA FALA: 00:00:36,250
+ÚLTIMA FALA: 00:23:45,550
+VÍDEO JÁ LEGENDADO (opcional): C:\videos\episodio_legendado.mp4  [não criado; escolhe 's' no LEGENDAR.bat para o gerar]
+GERADO EM: 27/12/2026 11:52
+
+COMO IMPORTAR NO DAVINCI RESOLVE (free)
+---------------------------------------
+1. Abre o projeto e a timeline na página Edit.
+2. Guarda o projeto (Ctrl+S) e, se quiseres, faz uma cópia de segurança.
+3. Media Pool → Importar legendas → escolhe o ficheiro SRT indicado acima.
+   (alternativa: arrasta o .srt para a timeline, acima do V1)
+4. Usa uma track de subtítulos NOVA (ex.: ST2). NÃO substituas nem apagues a ST1 existente sem querer.
+5. Reproduz o início e confirma a primeira fala; confere o fim e as falas principais.
+6. Se a timeline for um EXCERTO do vídeo, NÃO importes o SRT completo tal como está:
+   alinha primeiro ao in-point do V1:  tempo_no_timeline = tempo_no_vídeo − (frame In / fps).
+   Guia: references/davinci-resolve.md no repositório.
+7. Se já existir o MP4 legendado acima, podes simplesmente abri-lo e usar esse vídeo.
+
+SCRIPTS DESTA PIPELINE
+----------------------
+- scripts/legendador.py — gera o SRT (legenda embutida → Gemini a ouvir → blocos de ~90 s)
+- scripts/queimar.py — gera o MP4 com legendas queimadas (SRT → ASS → ffmpeg/libass)
+- LEGENDAR.bat — Windows: arrasta o vídeo para cima; faz o SRT e pergunta se queima o MP4
+- Repositório: https://github.com/Joelcfn/legendador-pt
+- Para repetir noutro vídeo: arrasta-o para LEGENDAR.bat (ou usa scripts/legendador.py).
+
+O script NÃO altera o projeto do Resolve; a importação é manual (o Resolve free não tem API de scripting).

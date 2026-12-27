@@ -1,5 +1,7 @@
 # DaVinci Resolve — importar e alinhar legendas
 
+> **TXT automático:** cada SRT criado pelo `legendador.py`/`LEGENDAR.bat` tem ao lado um **`<legenda>.LEIA-ME_DaVinci.txt`** com o vídeo, a legenda, nº de falas, modo usado, caminho do MP4 legendado e estes passos de importação. Usa-o como guia rápido; modelo em `examples/LEIA-ME_DaVinci.example.txt`.
+
 ## O que o Resolve faz e o que não faz
 
 - **Resolve free:** importa `.srt` e permite editar estilo na track de subtítulos; **não** tem API de scripting externo (é só Studio) nem transcrição automática nativa (também Studio).

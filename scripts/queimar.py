@@ -89,6 +89,18 @@ def queimar(video_path: str, srt_path: str, out_path: str | None = None, crf: in
         if p.returncode != 0:
             raise RuntimeError("ffmpeg falhou (%d): %s" % (p.returncode, (p.stderr or p.stdout)[-1500:]))
         shutil.copy2(tmp_out, out)
+    # Se o legendador já criou o LEIA-ME_DaVinci.txt, atualiza a linha do MP4 legendado.
+    txt = Path(str(srt.with_suffix("")) + ".LEIA-ME_DaVinci.txt")
+    if txt.exists():
+        try:
+            lines = txt.read_text(encoding="utf-8-sig").splitlines()
+            for i, ln in enumerate(lines):
+                if ln.startswith("VÍDEO JÁ LEGENDADO"):
+                    lines[i] = "VÍDEO JÁ LEGENDADO (opcional): %s  [já existe]" % out
+                    break
+            txt.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
+        except Exception:
+            pass
     return {"ok": True, "video": str(video), "srt": str(srt), "mp4": str(out), "entradas": len(entries), "resolucao": "%dx%d" % (w, h)}
 
 
